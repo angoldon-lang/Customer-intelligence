@@ -203,3 +203,39 @@ def test_the_log_needs_a_session(client):
 
     assert client.get("/api/logs").status_code == 401
     assert client.get("/api/logs/export").status_code == 401
+
+
+# --- controllo di salute del container --------------------------------
+
+def test_the_health_endpoint_needs_no_session(client):
+    """Il controllo del container gira senza cookie, ogni 30 secondi."""
+    client.cookies.clear()
+
+    response = client.get("/healthz")
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_the_health_endpoint_does_not_touch_the_database():
+    """Deve restare leggerissimo: viene chiamato ogni 30 secondi, e una
+    sessione di database in piu' a ogni giro non serve a niente."""
+    import inspect
+    from app.main import container_health
+
+    assert inspect.signature(container_health).parameters == {}
+
+
+def test_the_health_check_is_kept_out_of_the_access_log():
+    """Altrimenti coprirebbe l'avanzamento della scansione nei log dal vivo."""
+    import logging
+    from app.main import _HealthCheckNoise
+
+    filtro = _HealthCheckNoise()
+
+    def riga(testo):
+        return logging.LogRecord("uvicorn.access", logging.INFO, "", 0, testo, (), None)
+
+    assert not filtro.filter(riga('127.0.0.1 - "GET /healthz HTTP/1.1" 200'))
+    assert filtro.filter(riga('127.0.0.1 - "GET /api/monitoring/status HTTP/1.1" 200'))
+    assert filtro.filter(riga("[NewsSearcher] Aquafil S.p.A.: 4 notizie trovate"))

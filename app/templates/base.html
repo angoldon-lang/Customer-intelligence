@@ -830,6 +830,11 @@
         </div>
 
         <div class="content">
+            <!-- Un giro che degrada - tipicamente il credito Anthropic
+                 esaurito - va visto dove si sta lavorando. Prima lo diceva
+                 solo la pagina Impostazioni, quindi lo si scopriva per
+                 caso, a notizie gia' salvate senza classificazione. -->
+            <div id="run-warning" class="hint" style="display: none; margin: 0 0 18px;"></div>
             {% block content %}{% endblock %}
         </div>
     </div>
@@ -882,6 +887,25 @@
                 status.className = 'health-badge warning';
                 status.innerHTML = '<svg class="icon icon-sm"><use href="#i-alert"/></svg> Errore connessione';
             });
+
+        // Se l'ultimo giro ha dovuto rinunciare alla classificazione AI,
+        // dirlo su ogni pagina: le notizie vengono salvate comunque, ma
+        // restano senza punteggio e senza sintesi, e finche' non si
+        // risolve ogni giro successivo fa lo stesso.
+        fetch('/api/monitoring/status')
+            .then(r => r.json())
+            .then(d => {
+                if (!d.classification_issue) return;
+                const box = document.getElementById('run-warning');
+                if (!box) return;
+                box.innerHTML =
+                    '<strong>Classificazione AI sospesa:</strong> '
+                    + d.classification_issue
+                    + '. Le notizie vengono salvate ma restano da rivedere. '
+                    + 'Risolto il problema, usa <em>Riclassifica</em> nella pagina Notizie.';
+                box.style.display = '';
+            })
+            .catch(() => {});
 
         // Any modal closes with ESC or a click on the backdrop, so a
         // too-tall dialog can never trap the user with no way out.

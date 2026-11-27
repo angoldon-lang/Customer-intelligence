@@ -4,6 +4,25 @@ Tutte le modifiche rilevanti a questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/) e il progetto
 usa [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.21.1] - 2026-11-27
+
+### Added
+- **L'avviso "classificazione AI sospesa" compare su tutte le pagine.**
+  Prima lo mostrava solo Impostazioni: un giro che finisce il credito
+  Anthropic continuava a salvare notizie senza punteggio ne' sintesi, e
+  la cosa si scopriva per caso. Ora la riga appare in cima a qualunque
+  pagina finche' il problema resta.
+- **`/healthz`**, endpoint minimo per il controllo di salute del
+  container: niente sessione, niente database. Il Dockerfile lo usa al
+  posto di `/login`.
+
+### Changed
+- Le righe del controllo di salute sono tolte dal log degli accessi.
+  Arriva ogni 30 secondi e riesce sempre: riempiva di righe identiche
+  proprio la vista che si usa per seguire una scansione dal vivo
+  (`docker compose logs -f app`). Se fallisse non si perde niente, il
+  container risulta "unhealthy" in `docker compose ps`.
+
 ## [0.21.0] - 2026-11-27
 
 ### Added

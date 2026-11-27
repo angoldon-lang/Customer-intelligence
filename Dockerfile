@@ -40,7 +40,7 @@ ENV PYTHONUNBUFFERED=1 \
 EXPOSE 8001
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/login', timeout=4).status < 500 else 1)"]
+    CMD ["python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8001/healthz', timeout=4).status < 500 else 1)"]
 
 # Un solo worker, di proposito: la ricerca automatica e' uno scheduler
 # interno al processo. Con piu' worker partirebbe in ognuno e lo stesso

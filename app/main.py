@@ -8,6 +8,7 @@ from fastapi.templating import Jinja2Templates
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from datetime import datetime, timedelta
+import logging
 import os
 
 from app import __version__
@@ -105,13 +106,30 @@ def on_shutdown():
     """Stop background jobs so the process can exit cleanly on Ctrl+C."""
     monitoring_scheduler.stop()
 
+
+class _HealthCheckNoise(logging.Filter):
+    """Toglie dal log degli accessi il controllo di salute del container.
+
+    Arriva ogni 30 secondi e riesce sempre: lasciarlo riempirebbe di righe
+    identiche proprio la vista che si usa per seguire una scansione dal
+    vivo (`docker compose logs -f app`). Se il controllo fallisse non si
+    perde niente: il container risulta "unhealthy" in `docker compose ps`,
+    che e' il posto dove si guarda.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return "/healthz" not in record.getMessage()
+
+
+logging.getLogger("uvicorn.access").addFilter(_HealthCheckNoise())
+
 # ============================================================================
 # Authentication (single administrator)
 # ============================================================================
 
 # Reachable without a session: the login/setup flow itself, and static
 # assets. Everything else - pages and API alike - requires one.
-PUBLIC_PATHS = {"/login", "/api/auth/login", "/favicon.ico"}
+PUBLIC_PATHS = {"/login", "/api/auth/login", "/favicon.ico", "/healthz"}
 PUBLIC_PREFIXES = ("/static/",)
 # Only reachable while no administrator exists yet.
 SETUP_PATHS = {"/setup", "/api/auth/setup"}
@@ -372,6 +390,19 @@ def _logged_in_redirect(db: Session, username: str, target: str) -> RedirectResp
 def read_root(request: Request):
     """Root endpoint - dashboard."""
     return render(request, "index.html")
+
+
+@app.get("/healthz")
+def container_health():
+    """Risposta minima per il controllo di salute del container.
+
+    Separata da /api/health, che interroga il database e richiede una
+    sessione: questa non deve autenticare ne' toccare il disco, viene
+    chiamata ogni 30 secondi. Le sue righe sono tolte dal log degli
+    accessi (vedi _HealthCheckNoise), altrimenti coprirebbero
+    l'avanzamento di una scansione quando si guardano i log dal vivo.
+    """
+    return {"status": "ok"}
 
 
 @app.get("/api/health")
