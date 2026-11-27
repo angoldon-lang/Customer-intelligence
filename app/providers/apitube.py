@@ -16,7 +16,7 @@ from typing import List, Dict, Any
 from datetime import datetime, timedelta
 import requests
 
-from app.providers.base import NewsSourceProvider, NewsArticle
+from app.providers.base import NewsSourceProvider, NewsArticle, describe_request_error
 from app.config import settings
 
 APITUBE_ENDPOINT = "https://api.apitube.io/v1/news/everything"
@@ -112,7 +112,7 @@ class APITubeProvider(NewsSourceProvider):
 
         except (requests.RequestException, ValueError) as e:
             print(f"[APITube] Errore cercando '{company_name}': {e}")
-            self.last_call_error = "request exception"
+            self.last_call_error = describe_request_error(e, self.timeout)
             return []
 
         return self._parse(data, company_name)

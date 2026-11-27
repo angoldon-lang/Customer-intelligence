@@ -4,7 +4,7 @@ from typing import List, Dict, Any
 from datetime import datetime
 import time
 import requests
-from app.providers.base import NewsSourceProvider, NewsArticle
+from app.providers.base import NewsSourceProvider, NewsArticle, describe_request_error
 from app.config import settings
 
 GDELT_ENDPOINT = "https://api.gdeltproject.org/api/v2/doc/doc"
@@ -109,7 +109,7 @@ class GDELTProvider(NewsSourceProvider):
             data = response.json()
         except (requests.RequestException, ValueError) as e:
             print(f"[GDELT] Error searching '{company_name}': {e}")
-            self.last_call_error = "request exception"
+            self.last_call_error = describe_request_error(e, self.timeout)
             return []
 
         articles = data.get("articles", []) if isinstance(data, dict) else []

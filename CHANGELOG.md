@@ -4,6 +4,29 @@ Tutte le modifiche rilevanti a questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/) e il progetto
 usa [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.20.2] - 2026-11-27
+
+### Fixed
+- **Il log delle ricerche diceva "request exception" per qualunque
+  guasto.** Era il caso piu' inutile possibile proprio nel posto che
+  esiste per spiegare cosa non ha funzionato: rete assente, DNS che non
+  risolve, errore TLS, timeout, HTTP 400 o 500, risposta non in formato
+  JSON finivano tutti sotto la stessa etichetta. Il messaggio vero veniva
+  stampato nei log del container e buttato via nel log scaricabile.
+  Ora la causa viene registrata per esteso ("connessione fallita: Failed
+  to resolve 'api.apitube.io'", "timeout dopo 30s", "HTTP 400: ..."), in
+  tutti e quattro i provider.
+- **La chiave API non finisce nel log.** GNews la manda come parametro
+  nell'URL, e il testo dell'eccezione di requests contiene l'URL completo:
+  copiarlo cosi' com'e' nel log l'avrebbe esposta nel CSV scaricabile.
+  Viene oscurata (`apikey=***`), per tutte le grafie usate dalle API
+  (api_key, apikey, token, access_token, key, secret).
+
+### Note
+- Verificato esportando il CSV dopo un errore simulato: la riga riporta la
+  causa completa, con le virgolette corrette perche' il messaggio contiene
+  punti e virgola. 298 test, 20 nuovi.
+
 ## [0.20.1] - 2026-11-27
 
 ### Fixed

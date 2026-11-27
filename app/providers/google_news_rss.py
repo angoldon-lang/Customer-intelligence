@@ -16,7 +16,7 @@ import re
 import time
 import requests
 import feedparser
-from app.providers.base import NewsSourceProvider, NewsArticle
+from app.providers.base import NewsSourceProvider, NewsArticle, describe_request_error
 from app.config import settings
 
 GOOGLE_NEWS_RSS_ENDPOINT = "https://news.google.com/rss/search"
@@ -138,7 +138,7 @@ class GoogleNewsRSSProvider(NewsSourceProvider):
                     headers={"User-Agent": USER_AGENT},
                 )
             except requests.RequestException as e:
-                self.last_call_error = "request exception"
+                self.last_call_error = describe_request_error(e, self.timeout)
                 backoff = (
                     CONNECTION_RETRY_BACKOFF
                     if isinstance(e, requests.ConnectionError)

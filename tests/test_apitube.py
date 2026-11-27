@@ -189,7 +189,10 @@ def test_a_network_error_does_not_disable_the_provider(provider, monkeypatch):
 
     assert provider.search_company_news("Aquafil S.p.A.") == []
     assert provider.disabled_reason is None  # a blip must not stop the run
-    assert provider.last_call_error == "request exception"
+    # The log has to carry the cause, not just the fact: "request exception"
+    # for every kind of failure left whoever read it with nothing to act on.
+    assert "connessione fallita" in provider.last_call_error
+    assert "rete non raggiungibile" in provider.last_call_error
 
 
 # --- integration with the searcher ------------------------------------

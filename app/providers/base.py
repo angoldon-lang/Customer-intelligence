@@ -1,9 +1,55 @@
 """Base class for news source providers."""
 
+import re
 from abc import ABC, abstractmethod
 from typing import List, Dict, Any
 from dataclasses import dataclass
 from datetime import datetime
+
+# Chiavi passate nella query: il testo dell'eccezione di requests contiene
+# l'URL completo, e finirebbe cosi' com'e' nel log delle ricerche, che si
+# scarica in CSV. GNews, per esempio, manda la chiave come "apikey=".
+_SECRET_IN_URL = re.compile(
+    r"((?:api_?key|apikey|token|access_token|key|secret)=)[^&\s'\"]+",
+    re.IGNORECASE,
+)
+
+_ERROR_MAX_LENGTH = 160
+
+
+def describe_request_error(exc: Exception, timeout: int = None) -> str:
+    """Perche' la chiamata e' fallita, in forma leggibile e senza segreti.
+
+    Finisce nel log delle ricerche, che esiste proprio per dire cosa non ha
+    funzionato: registrare "request exception" per qualunque guasto - rete
+    assente, DNS, TLS, timeout, HTTP 500, risposta non JSON - lascia chi
+    legge senza niente in mano.
+    """
+    import requests
+
+    detail = _SECRET_IN_URL.sub(r"\1***", str(exc)).strip()
+
+    if isinstance(exc, requests.Timeout):
+        etichetta = f"timeout dopo {timeout}s" if timeout else "timeout"
+    elif isinstance(exc, requests.exceptions.SSLError):
+        etichetta = "errore TLS"
+    elif isinstance(exc, requests.exceptions.ConnectionError):
+        # Copre DNS, rete assente e connessione rifiutata: la differenza
+        # sta nel dettaglio, non nel tipo.
+        etichetta = "connessione fallita"
+    elif isinstance(exc, requests.HTTPError):
+        code = getattr(exc.response, "status_code", None)
+        etichetta = f"HTTP {code}" if code else "errore HTTP"
+    elif isinstance(exc, ValueError):
+        etichetta = "risposta non in formato JSON"
+    else:
+        etichetta = type(exc).__name__
+
+    if not detail:
+        return etichetta
+    if len(detail) > _ERROR_MAX_LENGTH:
+        detail = detail[:_ERROR_MAX_LENGTH - 1].rstrip() + "…"
+    return f"{etichetta}: {detail}"
 
 
 @dataclass
