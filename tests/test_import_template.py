@@ -204,6 +204,53 @@ def test_a_quoted_value_containing_the_separator_survives():
     assert result["companies"][0]["company_name"] == "Rossi, Figli & C. Srl"
 
 
+# --- the encodings Excel writes ---------------------------------------
+
+ACCENTED = ["Società Alfa S.r.l.", "Caffè Beta S.p.A.", "Perù Trading", "Città Gamma"]
+AS_TEXT = "Ragione Sociale;Tipo;Stato\n" + "".join(
+    f"{name};Cliente;Attiva\n" for name in ACCENTED
+)
+
+
+@pytest.mark.parametrize("encoding", ["mac_roman", "cp1252", "utf-8", "utf-16"])
+def test_a_csv_saved_by_excel_imports_whatever_its_encoding(encoding):
+    """Excel salva nella codifica del sistema, non in UTF-8: prima l'import
+    si fermava con "'utf-8' codec can't decode byte 0x88"."""
+    result = DataImporter().import_file(AS_TEXT.encode(encoding), "anagrafica.csv")
+
+    assert [c["company_name"] for c in result["companies"]] == ACCENTED
+
+
+def test_the_accents_are_not_merely_decoded_but_right():
+    """mac_roman e cp1252 riescono entrambe su quasi ogni byte: quella
+    sbagliata non fallisce, restituisce nomi storpiati."""
+    result = DataImporter().import_file(AS_TEXT.encode("mac_roman"), "anagrafica.csv")
+
+    assert result["companies"][0]["company_name"] == "Società Alfa S.r.l."
+    assert result["companies"][1]["company_name"] == "Caffè Beta S.p.A."
+
+
+def test_a_non_utf8_file_is_flagged_so_odd_accents_can_be_explained():
+    result = DataImporter().import_file(AS_TEXT.encode("cp1252"), "anagrafica.csv")
+
+    assert any("cp1252" in w for w in result["validation_warnings"])
+
+
+def test_a_utf8_file_is_not_flagged():
+    result = DataImporter().import_file(AS_TEXT.encode("utf-8"), "anagrafica.csv")
+
+    assert result["validation_warnings"] == []
+
+
+def test_an_undecodable_byte_never_stops_the_import():
+    """Ultima rete: latin-1 accetta qualsiasi byte."""
+    payload = b"Ragione Sociale\nAcme \x81\x90 Srl\n"
+
+    result = DataImporter().import_file(payload, "anagrafica.csv")
+
+    assert len(result["companies"]) == 1
+
+
 def test_accented_names_survive_an_italian_excel_csv():
     payload = "﻿Ragione Sociale;Stato\nSocietà Accentata S.r.l.;Attiva\n".encode()
 

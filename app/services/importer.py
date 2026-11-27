@@ -41,22 +41,74 @@ class DataImporter:
             # casting them to float and mangling/truncating the digits.
             df = pd.read_excel(io.BytesIO(file_content), dtype=str)
         elif filename.endswith(".csv"):
-            # utf-8-sig toglie l'eventuale BOM iniziale, che Excel scrive e
-            # che altrimenti si attacca al nome della prima colonna
-            # ("﻿Ragione Sociale"), rendendola introvabile.
+            text, encoding = self._decode_csv(file_content)
             df = pd.read_csv(
-                io.BytesIO(file_content),
-                encoding="utf-8-sig",
+                io.StringIO(text),
                 dtype=str,
-                sep=self._detect_separator(file_content),
+                sep=self._detect_separator(text),
             )
+            result = self._process_dataframe(df)
+            if encoding != "utf-8":
+                # Se l'ipotesi fosse sbagliata ce ne si accorge dai nomi con
+                # caratteri strani, e sapere da dove arrivano aiuta.
+                result["validation_warnings"].append(
+                    f"Il file non era in UTF-8: interpretato come {encoding}. "
+                    "Controlla che le lettere accentate siano corrette; se non "
+                    "lo sono, risalvalo da Excel scegliendo \"CSV UTF-8\"."
+                )
+            return result
         else:
             raise ValueError(f"Unsupported file format: {filename}")
 
         return self._process_dataframe(df)
 
     @staticmethod
-    def _detect_separator(file_content: bytes) -> str:
+    def _decode_csv(file_content: bytes) -> tuple[str, str]:
+        """Il testo del CSV, qualunque sia la codifica con cui e' stato salvato.
+
+        Excel salva i CSV nella codifica del sistema, non in UTF-8, e un
+        file cosi' faceva fallire l'intero import con un messaggio
+        incomprensibile ("'utf-8' codec can't decode byte 0x88").
+
+        Restituisce anche quale codifica e' stata usata, per poterlo dire a
+        chi importa.
+        """
+        # utf-8-sig copre il caso normale e toglie l'eventuale BOM, che
+        # altrimenti si attacca al nome della prima colonna
+        # ("﻿Ragione Sociale") rendendola introvabile. Una sequenza non
+        # valida fa fallire la decodifica, e si passa oltre.
+        try:
+            return file_content.decode("utf-8-sig"), "utf-8"
+        except UnicodeDecodeError:
+            pass
+
+        if file_content[:2] in (b"\xff\xfe", b"\xfe\xff"):
+            return file_content.decode("utf-16"), "utf-16"
+
+        # Restano le due codifiche a un byte che Excel usa, e si
+        # distinguono da dove mettono le lettere accentate:
+        #   Mac Roman (Excel per Mac):      a' = 0x88, e' = 0x8E
+        #   Windows-1252 (Excel Windows):   a' = 0xE0, e' = 0xE9
+        # In un testo italiano gli accenti sono frequenti, quindi vince
+        # l'intervallo piu' popolato.
+        mac_like = sum(1 for byte in file_content if 0x80 <= byte <= 0x9F)
+        windows_like = sum(1 for byte in file_content if 0xC0 <= byte <= 0xFF)
+        candidates = (
+            ("mac_roman", "cp1252") if mac_like > windows_like
+            else ("cp1252", "mac_roman")
+        )
+        for encoding in candidates:
+            try:
+                return file_content.decode(encoding), encoding
+            except UnicodeDecodeError:
+                continue
+
+        # latin-1 accetta qualsiasi byte: meglio qualche carattere sbagliato
+        # in un nome che un import che si rifiuta di partire.
+        return file_content.decode("latin-1"), "latin-1"
+
+    @staticmethod
+    def _detect_separator(text: str) -> str:
         """Quale separatore usa questo CSV, deciso dalla riga di intestazione.
 
         Serve perche' Excel in italiano salva i CSV con il punto e virgola:
@@ -71,7 +123,7 @@ class DataImporter:
         occorrenze la virgola lascia il file su una colonna, che e' giusto.
         """
         try:
-            header = file_content.decode("utf-8-sig", errors="replace").splitlines()[0]
+            header = text.splitlines()[0]
         except IndexError:  # file vuoto
             return ","
 

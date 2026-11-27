@@ -4,6 +4,32 @@ Tutte le modifiche rilevanti a questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/) e il progetto
 usa [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.20.1] - 2026-11-27
+
+### Fixed
+- **Un CSV salvato da Excel faceva fallire l'intero import** con un
+  messaggio incomprensibile: `'utf-8' codec can't decode byte 0x88 in
+  position 448`. Excel non salva in UTF-8 ma nella codifica del sistema, e
+  il file veniva letto assumendo UTF-8. Ora la codifica viene riconosciuta:
+  UTF-8 (con o senza BOM), UTF-16, e le due a un byte che Excel usa.
+  Mac Roman (Excel per Mac) e Windows-1252 (Excel per Windows) riescono
+  quasi sempre entrambe a decodificare lo stesso file, quindi sbagliarle
+  non da' errore ma nomi storpiati: si distinguono da dove mettono le
+  lettere accentate (0x80-0x9F la prima, 0xC0-0xFF la seconda), e in un
+  testo italiano vince l'intervallo piu' popolato. Il byte 0x88 del
+  messaggio e' proprio la "a" accentata in Mac Roman.
+  Come ultima rete c'e' latin-1, che accetta qualsiasi byte: meglio
+  qualche carattere sbagliato in un nome che un import che si rifiuta di
+  partire.
+- Quando il file non era in UTF-8, l'import lo segnala fra gli avvisi
+  mostrati a fine caricamento, dicendo quale codifica ha usato e come
+  risalvare il file da Excel ("CSV UTF-8") se gli accenti non tornano.
+
+### Note
+- Verificato caricando via HTTP lo stesso elenco salvato in mac_roman,
+  cp1252, utf-8, utf-8 con BOM e utf-16: in tutti i casi le aziende
+  arrivano con gli accenti corretti. 279 test, 8 nuovi.
+
 ## [0.20.0] - 2026-11-27
 
 ### Added
