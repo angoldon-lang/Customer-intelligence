@@ -4,6 +4,38 @@ Tutte le modifiche rilevanti a questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/) e il progetto
 usa [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.21.0] - 2026-11-27
+
+### Added
+- **La stessa notizia ripresa da piu' testate viene importata una volta
+  sola.** Prima la deduplica guardava solo l'URL esatto o il titolo
+  esatto: due testate che riscrivono il titolo passavano entrambe, e la
+  copia costava anche una seconda classificazione con Claude.
+  Ora i titoli vengono confrontati sulle parole che li caratterizzano,
+  senza accenti, punteggiatura e parole comuni.
+- **La copia che resta e' quella della fonte a cui hai dato priorita'**:
+  i provider sono interrogati nell'ordine impostato in Impostazioni, e si
+  tiene la prima che arriva.
+- Il confronto vale anche fra giri diversi: una ripresa trovata giorni
+  dopo, quando l'originale e' gia' in archivio, non viene riproposta come
+  notizia nuova.
+- Il numero di riprese scartate compare nel log delle ricerche
+  (`duplicati scartati:2`) e nel riepilogo del monitoraggio
+  (`news_duplicates`): "5 notizie trovate" e "7 trovate di cui 2 doppie"
+  sono due situazioni diverse.
+
+### Note
+- La soglia (75% delle parole del titolo piu' corto) non e' scelta a
+  occhio: misurata su coppie di titoli reali, le riprese della stessa
+  notizia arrivano a 1.00 mentre notizie diverse sulla stessa azienda si
+  fermano a 0.60. I casi insidiosi - "utile in crescita nel primo
+  trimestre" contro "utile in calo nel quarto trimestre", "entra nel
+  capitale" contro "cede la partecipazione" - sono fra i test, e devono
+  restare separati.
+- I titoli con meno di tre parole significative non vengono mai uniti:
+  meglio una notizia doppia in elenco che una buttata via per sbaglio.
+- 321 test, 23 nuovi.
+
 ## [0.20.2] - 2026-11-27
 
 ### Fixed

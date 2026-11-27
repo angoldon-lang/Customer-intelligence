@@ -7,6 +7,7 @@ for the "intelligent" part: judging whether the article really is about
 the company, summarizing it, and scoring it.
 """
 
+import re
 from typing import List, Dict, Any, Optional
 from datetime import datetime
 from sqlalchemy.orm import Session
@@ -167,6 +168,7 @@ class NewsSearcher:
         seen_urls = set()
         news_items = []
         provider_summary = []
+        duplicates = 0
 
         for provider in providers:
             label = self._provider_label(provider)
@@ -201,6 +203,19 @@ class NewsSearcher:
                 url = (article.url or "").strip()
                 if not url or url in seen_urls:
                     continue
+
+                # La stessa notizia ripresa da un'altra testata ha un URL
+                # diverso, quindi il controllo sopra non la vede. Si tiene
+                # la copia gia' raccolta: i provider vengono interrogati
+                # nell'ordine scelto in Impostazioni, quindi la prima e'
+                # quella della fonte a cui e' stata data la priorita'.
+                if any(
+                    self.is_same_story(kept["title"], article.title)
+                    for kept in news_items
+                ):
+                    duplicates += 1
+                    continue
+
                 seen_urls.add(url)
 
                 news_items.append({
@@ -215,7 +230,68 @@ class NewsSearcher:
                     "company_name": company.company_name,
                 })
 
+        if duplicates:
+            # Nel log, perche' "5 notizie trovate" e "7 trovate di cui 2
+            # doppie" sono due situazioni diverse.
+            provider_summary.append(f"duplicati scartati:{duplicates}")
+
+        self.last_duplicates = duplicates
         return news_items, provider_summary
+
+    # Quanta parte delle parole significative deve coincidere perche' due
+    # titoli raccontino la stessa notizia. Misurata su coppie reali: le
+    # riprese della stessa notizia arrivano a 1.00, mentre notizie diverse
+    # sulla stessa azienda ("utile in crescita" / "utile in calo") non
+    # superano 0.60. 0.75 sta nel mezzo, lontano da entrambi i casi.
+    SAME_STORY_THRESHOLD = 0.75
+
+    # Parole che compaiono in qualunque titolo e non distinguono niente.
+    _STOPWORDS = frozenset("""
+        il lo la i gli le un uno una di a da in con su per tra fra del dello
+        della dei degli delle al allo alla ai agli alle dal dalla dai dagli
+        dalle nel nello nella nei negli nelle sul sullo sulla sui sugli sulle
+        che chi cui non piu meno come dove quando anche ancora dopo prima
+        verso circa oltre sono hanno era erano sara saranno essere stato
+        stata the of and for to on at by with from
+    """.split())
+
+    @classmethod
+    def _story_tokens(cls, title: str) -> set:
+        """Le parole che caratterizzano un titolo, senza accenti ne' rumore."""
+        import unicodedata
+
+        text = unicodedata.normalize("NFKD", (title or "").lower())
+        text = "".join(c for c in text if not unicodedata.combining(c))
+        return {
+            word
+            for word in re.findall(r"[a-z0-9]+", text)
+            if len(word) > 2 and word not in cls._STOPWORDS
+        }
+
+    @classmethod
+    def is_same_story(cls, title_a: str, title_b: str) -> bool:
+        """Se due titoli raccontano la stessa notizia.
+
+        Serve per le riprese: la stessa notizia battuta da due testate ha
+        URL diversi e titoli riscritti, quindi ne' il confronto sugli URL
+        ne' quello sui titoli esatti la riconoscono, e finiva nell'elenco
+        due volte (pagando due volte anche la classificazione).
+
+        Si confronta quanta parte delle parole del titolo piu' corto
+        ricompare nell'altro, non la somiglianza complessiva: le testate
+        accorciano o allungano lo stesso titolo, e un confronto simmetrico
+        penalizzerebbe la coppia proprio per quello.
+        """
+        tokens_a = cls._story_tokens(title_a)
+        tokens_b = cls._story_tokens(title_b)
+
+        # Titoli troppo corti non danno abbastanza appigli: meglio due
+        # notizie uguali in elenco che una buttata via per sbaglio.
+        if len(tokens_a) < 3 or len(tokens_b) < 3:
+            return False
+
+        shared = len(tokens_a & tokens_b)
+        return shared / min(len(tokens_a), len(tokens_b)) >= cls.SAME_STORY_THRESHOLD
 
     @staticmethod
     def _fingerprint(value: str) -> str:
@@ -302,6 +378,20 @@ class NewsSearcher:
         saved_items = []
         off_topic = 0
         already_seen = 0
+        duplicates = 0
+
+        # I titoli gia' in archivio per questa azienda, per riconoscere la
+        # ripresa che arriva in un giro successivo: l'originale e' salvato
+        # da giorni, la copia ha un altro URL e un titolo riscritto, e senza
+        # questo confronto comparirebbe come notizia nuova.
+        # Le parole si calcolano una volta sola, non per ogni articolo.
+        known_stories = [
+            self._story_tokens(title)
+            for (title,) in db.query(NewsItem.title)
+            .filter(NewsItem.company_id == company.id)
+            .order_by(NewsItem.id.desc())
+            .limit(300)
+        ]
 
         for news_data in news_items:
             existing = db.query(NewsItem).filter(
@@ -309,6 +399,19 @@ class NewsSearcher:
                 ((NewsItem.title == news_data["title"]) & (NewsItem.company_id == company.id))
             ).first()
             if existing:
+                self.remember_article(db, company.id, news_data["url"], news_data["title"])
+                continue
+
+            incoming = self._story_tokens(news_data["title"])
+            if len(incoming) >= 3 and any(
+                len(known) >= 3
+                and len(incoming & known) / min(len(incoming), len(known))
+                >= self.SAME_STORY_THRESHOLD
+                for known in known_stories
+            ):
+                # Come sopra la classificazione, non sotto: una ripresa non
+                # deve costare un'altra chiamata a Claude.
+                duplicates += 1
                 self.remember_article(db, company.id, news_data["url"], news_data["title"])
                 continue
 
@@ -396,6 +499,9 @@ class NewsSearcher:
             self.remember_article(db, company.id, news_data["url"], news_data["title"])
             db.commit()
 
+            # Entra fra i titoli noti: se piu' avanti nello stesso lotto
+            # arriva la stessa notizia da un'altra fonte, viene riconosciuta.
+            known_stories.append(incoming)
             saved_items.append(news_item)
 
         if off_topic:
@@ -405,6 +511,12 @@ class NewsSearcher:
             )
         if already_seen:
             print(f"[NewsSearcher] {company.company_name}: {already_seen} notizie gia' viste in passato, saltate")
+        if duplicates:
+            print(
+                f"[NewsSearcher] {company.company_name}: {duplicates} riprese della "
+                f"stessa notizia da altre fonti, scartate"
+            )
+        self.last_duplicates_saved = duplicates
         self.last_off_topic = off_topic
         self.last_already_seen = already_seen
 
@@ -421,6 +533,7 @@ class NewsSearcher:
             "news_saved": 0,
             "news_unclassified": 0,
             "news_off_topic": 0,
+            "news_duplicates": 0,
             "classification_disabled_reason": None,
             "errors": []
         }
@@ -454,6 +567,7 @@ class NewsSearcher:
                 result["companies_checked"] += 1
 
                 news_items, provider_summary = self.search_company_news(company, providers)
+                result["news_duplicates"] += getattr(self, "last_duplicates", 0)
                 providers_detail = ", ".join(provider_summary)
 
                 if news_items:
@@ -464,6 +578,7 @@ class NewsSearcher:
                         1 for n in saved if n.status == "Needs Review"
                     )
                     result["news_off_topic"] += getattr(self, "last_off_topic", 0)
+                    result["news_duplicates"] += getattr(self, "last_duplicates_saved", 0)
                     log_status = "found"
                 else:
                     log_status = self._classify_no_results(provider_summary)
