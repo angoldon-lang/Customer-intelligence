@@ -4,6 +4,19 @@ Tutte le modifiche rilevanti a questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/) e il progetto
 usa [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.21.2] - 2026-11-27
+
+### Fixed
+- **APITube riprovava per ogni azienda anche quando il guasto era
+  sistematico.** Gli errori HTTP (401, 402, 429) fermavano gia' il
+  provider per il resto del giro, ma un errore di trasporto - TLS, DNS,
+  rete - no: su un'anagrafica di 200 aziende significava 200 tentativi
+  destinati a fallire, altrettante attese e 200 righe identiche nel log,
+  che coprivano tutto il resto. Ora dopo tre errori di seguito il provider
+  si disattiva per il resto del giro, dicendo una volta sola perche'.
+  Un successo azzera il conteggio, quindi un intoppo momentaneo non fa
+  rinunciare alla fonte.
+
 ## [0.21.1] - 2026-11-27
 
 ### Added

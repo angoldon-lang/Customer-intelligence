@@ -245,3 +245,60 @@ def test_it_is_asked_when_the_free_sources_came_up_empty(monkeypatch):
 
     assert paid.requests_made == 1
     assert len(items) == 1
+
+
+def test_a_repeated_transport_failure_stops_the_provider(provider, monkeypatch):
+    """Un guasto TLS o DNS non si risolve a meta' giro: riprovarlo per
+    ognuna delle aziende rimaste costa tempo e riempie il log della stessa
+    riga. Gli errori HTTP fermavano gia' il provider, questi no."""
+    def _raise(url, params=None, timeout=None, headers=None):
+        raise apitube_module.requests.exceptions.SSLError(
+            "certificate verify failed: self-signed certificate"
+        )
+
+    monkeypatch.setattr(apitube_module.requests, "get", _raise)
+
+    for _ in range(APITubeProvider.MAX_CONSECUTIVE_FAILURES):
+        provider.search_company_news("Azienda S.p.A.")
+
+    assert provider.disabled_reason is not None
+    assert "errore TLS" in provider.disabled_reason
+
+    # Da qui in poi non parte piu' nessuna richiesta.
+    prima = provider.requests_made
+    provider.search_company_news("Altra Azienda S.r.l.")
+    assert provider.requests_made == prima
+
+
+def test_a_single_blip_does_not_stop_the_provider(provider, monkeypatch):
+    chiamate = {"n": 0}
+
+    def _a_volte(url, params=None, timeout=None, headers=None):
+        chiamate["n"] += 1
+        if chiamate["n"] == 1:
+            raise apitube_module.requests.ConnectionError("intoppo momentaneo")
+        return FakeResponse(200, {"results": []})
+
+    monkeypatch.setattr(apitube_module.requests, "get", _a_volte)
+
+    provider.search_company_news("Prima S.p.A.")
+    provider.search_company_news("Seconda S.p.A.")
+
+    assert provider.disabled_reason is None
+
+
+def test_a_success_clears_the_count(provider, monkeypatch):
+    """Due errori, un successo, due errori: non deve disattivarsi."""
+    esiti = [True, True, False, True, True]
+
+    def _sequenza(url, params=None, timeout=None, headers=None):
+        if esiti.pop(0):
+            raise apitube_module.requests.ConnectionError("intoppo")
+        return FakeResponse(200, {"results": []})
+
+    monkeypatch.setattr(apitube_module.requests, "get", _sequenza)
+
+    for _ in range(5):
+        provider.search_company_news("Azienda S.p.A.")
+
+    assert provider.disabled_reason is None

@@ -28,6 +28,11 @@ class APITubeProvider(NewsSourceProvider):
     # Only consulted when the free providers came back empty for a company.
     fallback_only = True
 
+    # Dopo quanti errori di trasporto di seguito smettere di provare per il
+    # resto del giro. Tre tollerano un singolo intoppo di rete senza
+    # rinunciare alla fonte, ma fermano subito un guasto sistematico.
+    MAX_CONSECUTIVE_FAILURES = 3
+
     def __init__(self, api_key: str = None, timeout: int = None, days: int = None):
         self.api_key = api_key or settings.APITUBE_API_KEY
         self.timeout = timeout or settings.NEWS_SEARCH_TIMEOUT
@@ -37,6 +42,7 @@ class APITubeProvider(NewsSourceProvider):
         self.requests_made = 0
         self.budget = settings.APITUBE_MAX_REQUESTS_PER_RUN
         self._budget_notice_shown = False
+        self._consecutive_failures = 0
 
     def _budget_left(self) -> bool:
         if self.budget <= 0 or self.requests_made < self.budget:
@@ -111,10 +117,27 @@ class APITubeProvider(NewsSourceProvider):
             data = response.json()
 
         except (requests.RequestException, ValueError) as e:
-            print(f"[APITube] Errore cercando '{company_name}': {e}")
             self.last_call_error = describe_request_error(e, self.timeout)
+            self._consecutive_failures += 1
+
+            # Un guasto di trasporto - DNS, TLS, rete - non si risolve da
+            # solo a meta' giro: se si ripete, riprovare per ognuna delle
+            # aziende rimaste costa tempo e riempie il log della stessa
+            # riga. Gli errori HTTP (401, 402, 429) fermavano gia' il
+            # provider; questi no.
+            if self._consecutive_failures >= self.MAX_CONSECUTIVE_FAILURES:
+                self.disabled_reason = (
+                    f"{self.MAX_CONSECUTIVE_FAILURES} errori di seguito "
+                    f"({self.last_call_error})"
+                )
+                print(
+                    f"[APITube] {self.disabled_reason}: disattivato per questo run"
+                )
+            else:
+                print(f"[APITube] Errore cercando '{company_name}': {e}")
             return []
 
+        self._consecutive_failures = 0
         return self._parse(data, company_name)
 
     def _parse(self, data: Any, company_name: str) -> List[NewsArticle]:
