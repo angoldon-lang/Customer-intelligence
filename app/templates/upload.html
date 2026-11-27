@@ -33,8 +33,35 @@
 
     <div id="alerts-container"></div>
 
+    <div class="offer-box">
+        <div>
+            <strong>Non sai come impostare il file?</strong>
+            <p>
+                Scarica il template: ha le colonne giuste, le tendine per Tipo e
+                Stato e un foglio di istruzioni con gli esempi. Compila il foglio
+                <em>Aziende</em> e ricaricalo qui.
+            </p>
+        </div>
+        <div class="actions">
+            <a class="btn btn-primary" href="/api/import/template?format=xlsx">
+                <svg class="icon" aria-hidden="true"><use href="#i-download"></use></svg>
+                Template Excel
+            </a>
+            <a class="btn btn-ghost" href="/api/import/template?format=csv">
+                Solo intestazioni (CSV)
+            </a>
+        </div>
+    </div>
+
     <h3 style="margin-top: 30px;">Formato file</h3>
     <p>Il file deve contenere le seguenti colonne (Ragione Sociale è obbligatorio):</p>
+    <p class="hint">
+        Vengono cercate notizie <strong>solo per le aziende in stato
+        &laquo;Attiva&raquo;</strong>: se lasci la colonna Stato vuota l'azienda
+        viene importata come &laquo;Unknown&raquo; e non verrà mai cercata. Lo
+        stato si cambia anche dopo, dalla pagina Aziende, pure per più aziende
+        insieme.
+    </p>
     <table class="table" style="margin-top: 15px;">
         <thead>
             <tr>
@@ -51,12 +78,12 @@
             </tr>
             <tr>
                 <td>Tipo</td>
-                <td>Cliente, Fornitore, Prospect, etc.</td>
+                <td>Cliente, Prospect, Fornitore, Partner</td>
                 <td><span class="badge badge-primary">No</span></td>
             </tr>
             <tr>
                 <td>Stato</td>
-                <td>Attiva, Pausa, Sospesa, etc.</td>
+                <td>Attiva, Pausa, Needs Review, Archiviata</td>
                 <td><span class="badge badge-primary">No</span></td>
             </tr>
             <tr>

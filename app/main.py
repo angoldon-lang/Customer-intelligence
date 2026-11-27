@@ -16,6 +16,7 @@ from app.database import init_db, get_db
 from sqlalchemy import func
 from app.models import Company, Cluster, NewsItem, Report, MonitoringRun, NewsSource, CompanyCluster, ClusterRecipient, SearchLog, AppSetting, SeenArticle
 from app.services import settings_store
+from app.services import import_template
 from app.services import DataImporter, DataNormalizer, ClusterManager
 from app.services.classifier import NewsClassifier
 from app.services.reporter import ReportGenerator
@@ -384,6 +385,38 @@ def health_check(db: Session = Depends(get_db)):
         "anthropic_sdk": ANTHROPIC_SDK_VERSION,
         "anthropic_sdk_ok": NewsClassifier.sdk_supports_messages(),
     }
+
+
+@app.get("/api/import/template")
+def download_import_template(format: str = "xlsx"):
+    """Il file di esempio da compilare, scaricato dalla pagina di import.
+
+    Registrato prima di POST /api/import solo per leggibilita': i due
+    percorsi sono distinti, non si sovrappongono.
+    """
+    if format == "csv":
+        return Response(
+            content=import_template.build_csv(),
+            media_type="text/csv; charset=utf-8",
+            headers={
+                "Content-Disposition":
+                    f'attachment; filename="{import_template.FILENAME_CSV}"'
+            },
+        )
+
+    if format != "xlsx":
+        raise HTTPException(status_code=400, detail="Formato non valido, usa xlsx o csv")
+
+    return Response(
+        content=import_template.build_xlsx(),
+        media_type=(
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ),
+        headers={
+            "Content-Disposition":
+                f'attachment; filename="{import_template.FILENAME_XLSX}"'
+        },
+    )
 
 
 @app.post("/api/import")

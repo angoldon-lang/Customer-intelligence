@@ -493,6 +493,37 @@
         .empty-state { padding: 44px 20px; text-align: center; color: var(--ink-faint); }
         .empty-state .icon { width: 34px; height: 34px; margin-bottom: 10px; opacity: 0.5; }
 
+        /* A caveat attached to the control above it: readable, but clearly
+           secondary to the instruction itself. */
+        .hint {
+            font-size: 13px;
+            color: var(--ink-soft);
+            background: var(--warn-soft);
+            border-left: 3px solid var(--warn);
+            border-radius: 0 8px 8px 0;
+            padding: 10px 13px;
+            margin: 14px 0 0;
+        }
+
+        /* An offer that sits beside the main action: the text explains, the
+           buttons act, and on a phone they stack instead of squeezing. */
+        .offer-box {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 16px;
+            align-items: center;
+            justify-content: space-between;
+            background: var(--brand-soft);
+            border: 1px solid #ddd6fe;
+            border-radius: var(--radius-lg);
+            padding: 16px 18px;
+            margin: 20px 0 0;
+        }
+        .offer-box > div { min-width: 0; }
+        .offer-box strong { color: var(--ink); font-size: 14px; }
+        .offer-box p { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); max-width: 60ch; }
+        .offer-box .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
         /* Long log/diagnostic output: monospace and scrollable rather than
            stretching the page. */
         .log-view {

@@ -41,11 +41,43 @@ class DataImporter:
             # casting them to float and mangling/truncating the digits.
             df = pd.read_excel(io.BytesIO(file_content), dtype=str)
         elif filename.endswith(".csv"):
-            df = pd.read_csv(io.BytesIO(file_content), encoding="utf-8", dtype=str)
+            # utf-8-sig toglie l'eventuale BOM iniziale, che Excel scrive e
+            # che altrimenti si attacca al nome della prima colonna
+            # ("﻿Ragione Sociale"), rendendola introvabile.
+            df = pd.read_csv(
+                io.BytesIO(file_content),
+                encoding="utf-8-sig",
+                dtype=str,
+                sep=self._detect_separator(file_content),
+            )
         else:
             raise ValueError(f"Unsupported file format: {filename}")
 
         return self._process_dataframe(df)
+
+    @staticmethod
+    def _detect_separator(file_content: bytes) -> str:
+        """Quale separatore usa questo CSV, deciso dalla riga di intestazione.
+
+        Serve perche' Excel in italiano salva i CSV con il punto e virgola:
+        letti assumendo la virgola finivano tutti in una sola colonna,
+        "Ragione Sociale" non veniva trovata e l'import restituiva zero
+        aziende senza segnalare niente.
+
+        Il riconoscimento automatico di pandas (`sep=None`) qui non va bene:
+        su un file a una sola colonna - un elenco di soli nomi, il caso piu'
+        semplice - non trova nessun separatore e solleva un errore. Contare
+        i candidati nell'intestazione copre entrambi i casi, e con zero
+        occorrenze la virgola lascia il file su una colonna, che e' giusto.
+        """
+        try:
+            header = file_content.decode("utf-8-sig", errors="replace").splitlines()[0]
+        except IndexError:  # file vuoto
+            return ","
+
+        counts = {sep: header.count(sep) for sep in (";", "\t", ",")}
+        best = max(counts, key=counts.get)
+        return best if counts[best] else ","
 
     def _process_dataframe(self, df: pd.DataFrame) -> Dict[str, Any]:
         """

@@ -4,6 +4,42 @@ Tutte le modifiche rilevanti a questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/) e il progetto
 usa [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.20.0] - 2026-11-27
+
+### Added
+- **Template scaricabile per l'import** dalla pagina "Importa anagrafica
+  aziende" (`GET /api/import/template`, in xlsx o csv). Il file Excel ha
+  due fogli: "Aziende" con le sole intestazioni, le colonne dimensionate e
+  le tendine per Tipo e Stato, e "Istruzioni" con la descrizione di ogni
+  colonna, i valori ammessi e tre esempi compilati.
+  Il foglio da compilare non contiene righe di esempio di proposito: chi
+  carica il template senza modificarlo non si ritrova aziende finte nel
+  database.
+- Sia la pagina sia il foglio istruzioni avvisano che **vengono cercate
+  notizie solo per le aziende in stato "Attiva"**: lasciando la colonna
+  Stato vuota l'azienda viene importata come "Unknown" e non verrà mai
+  cercata, senza che niente lo segnali.
+
+### Fixed
+- **Un CSV salvato da Excel in italiano importava zero aziende senza
+  errori.** Excel usa il punto e virgola come separatore: il file veniva
+  letto come una sola colonna, "Ragione Sociale" non veniva trovata e ogni
+  riga risultava saltata. Ora il separatore viene riconosciuto dalla riga
+  di intestazione (`;`, tabulazione o virgola) e l'eventuale BOM iniziale,
+  anch'esso scritto da Excel, non si attacca più al nome della prima
+  colonna.
+  Il riconoscimento automatico di pandas (`sep=None`) non andava bene: su
+  un file a una sola colonna - un elenco di soli nomi - non trova nessun
+  separatore e solleva un errore.
+- Nella pagina di import la colonna Stato indicava "Sospesa", che l'app
+  non usa: gli stati sono Attiva, Pausa, Needs Review, Archiviata. Anche
+  i tipi erano incompleti.
+
+### Note
+- Verificato eseguendolo: template scaricato via HTTP, compilato e
+  ricaricato, con le due aziende salvate e lo stato corretto; pagina
+  controllata a schermo intero e a larghezza telefono. 271 test, 20 nuovi.
+
 ## [0.19.0] - 2026-11-10
 
 ### Added
