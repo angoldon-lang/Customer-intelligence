@@ -1134,6 +1134,172 @@ def reassign_news_company(news_id: int, company_id: int, db: Session = Depends(g
     }
 
 
+TRIAGE_PENDING = ["New", "Needs Review"]
+TRIAGE_DECISIONS = {"Approved", "Rejected"}
+
+
+@app.get("/api/triage")
+def triage_queue(
+    min_relevance: float = 0,
+    cluster_id: int = None,
+    company_id: int = None,
+    limit: int = 150,
+    db: Session = Depends(get_db),
+):
+    """La coda delle notizie da validare, pronta per essere decisa.
+
+    Tutto quello che serve per decidere arriva qui dentro - titolo,
+    sintesi, perche' conta, punteggio, fonte, azienda - cosi' la pagina
+    non deve chiedere altro al server per ogni notizia: con centinaia di
+    voci, una chiamata per notizia e' la differenza fra scorrere e
+    aspettare.
+    """
+    limit = max(1, min(limit, 500))
+
+    query = (
+        db.query(NewsItem, Company.company_name)
+        .join(Company, Company.id == NewsItem.company_id)
+        .filter(NewsItem.status.in_(TRIAGE_PENDING))
+    )
+    if min_relevance:
+        query = query.filter(NewsItem.relevance_score >= min_relevance)
+    if company_id:
+        query = query.filter(NewsItem.company_id == company_id)
+    if cluster_id:
+        query = query.join(
+            CompanyCluster, CompanyCluster.company_id == NewsItem.company_id
+        ).filter(CompanyCluster.cluster_id == cluster_id)
+
+    rimaste = query.count()
+
+    # Prima le piu' rilevanti, e le notizie della stessa azienda vicine:
+    # restare sullo stesso cliente evita di ricostruire il contesto a ogni
+    # voce, che e' il costo nascosto di una coda mescolata.
+    righe = (
+        query.order_by(
+            NewsItem.company_id,
+            NewsItem.relevance_score.desc(),
+            NewsItem.id.desc(),
+        )
+        .limit(limit)
+        .all()
+    )
+
+    # Quante ne restano per ogni azienda: serve al pulsante "tutte quelle
+    # di questa azienda", che e' la scorciatoia per le aziende che portano
+    # solo rumore.
+    per_azienda = dict(
+        query.with_entities(NewsItem.company_id, func.count(NewsItem.id))
+        .group_by(NewsItem.company_id)
+        .all()
+    )
+
+    return {
+        "remaining": rimaste,
+        "returned": len(righe),
+        "items": [
+            {
+                "id": n.id,
+                "company_id": n.company_id,
+                "company_name": nome,
+                "company_pending": per_azienda.get(n.company_id, 1),
+                "title": n.title,
+                "url": n.url,
+                "source_name": n.source_name,
+                "published_date": n.published_date.isoformat() if n.published_date else None,
+                "summary": n.summary,
+                "why_it_matters": n.why_it_matters,
+                "suggested_action": n.suggested_action,
+                "category": n.category,
+                "relevance_score": n.relevance_score,
+                "status": n.status,
+            }
+            for n, nome in righe
+        ],
+    }
+
+
+@app.post("/api/triage/decisions")
+def triage_decisions(payload: dict = Body(...), db: Session = Depends(get_db)):
+    """Applica piu' decisioni diverse in una sola chiamata.
+
+    Body: {"decisions": [{"id": 12, "status": "Approved"}, ...]}
+
+    Serve perche' in validazione rapida le decisioni si alternano:
+    l'endpoint a stato singolo (bulk-status) obbligherebbe a una chiamata
+    per ogni cambio fra approva e rifiuta, cioe' una per notizia.
+    """
+    decisioni = payload.get("decisions") or []
+    if not decisioni:
+        raise HTTPException(status_code=400, detail="Nessuna decisione da applicare")
+    if len(decisioni) > 500:
+        raise HTTPException(status_code=400, detail="Troppe decisioni in una sola chiamata")
+
+    # Raggruppate per stato: due UPDATE invece di uno per notizia.
+    per_stato = {}
+    for d in decisioni:
+        stato = d.get("status")
+        if stato not in TRIAGE_DECISIONS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Stato non valido: {stato}. Usa {sorted(TRIAGE_DECISIONS)}",
+            )
+        try:
+            per_stato.setdefault(stato, []).append(int(d["id"]))
+        except (KeyError, TypeError, ValueError):
+            raise HTTPException(status_code=400, detail="Decisione senza id valido")
+
+    applicate = {}
+    for stato, ids in per_stato.items():
+        applicate[stato] = (
+            db.query(NewsItem)
+            .filter(NewsItem.id.in_(ids))
+            .update({NewsItem.status: stato}, synchronize_session=False)
+        )
+    db.commit()
+
+    rimaste = (
+        db.query(func.count(NewsItem.id))
+        .filter(NewsItem.status.in_(TRIAGE_PENDING))
+        .scalar()
+    ) or 0
+
+    return {"applied": applicate, "total": sum(applicate.values()), "remaining": rimaste}
+
+
+@app.post("/api/triage/company/{company_id}")
+def triage_whole_company(company_id: int, payload: dict = Body(...), db: Session = Depends(get_db)):
+    """Decide in un colpo tutte le notizie ancora da validare di un'azienda.
+
+    E' la scorciatoia per i clienti che portano solo rumore: senza, con
+    venti notizie inutili della stessa azienda si fanno venti decisioni.
+    """
+    stato = payload.get("status")
+    if stato not in TRIAGE_DECISIONS:
+        raise HTTPException(
+            status_code=400, detail=f"Stato non valido, usa {sorted(TRIAGE_DECISIONS)}"
+        )
+
+    query = db.query(NewsItem).filter(
+        NewsItem.company_id == company_id,
+        NewsItem.status.in_(TRIAGE_PENDING),
+    )
+    if payload.get("min_relevance"):
+        query = query.filter(NewsItem.relevance_score >= float(payload["min_relevance"]))
+
+    ids = [row.id for row in query.with_entities(NewsItem.id).all()]
+    if not ids:
+        return {"updated": 0, "ids": [], "message": "Niente da decidere per questa azienda"}
+
+    updated = (
+        db.query(NewsItem)
+        .filter(NewsItem.id.in_(ids))
+        .update({NewsItem.status: stato}, synchronize_session=False)
+    )
+    db.commit()
+    return {"updated": updated, "ids": ids, "status": stato}
+
+
 @app.post("/api/news/bulk-status")
 def bulk_update_news_status(payload: dict = Body(...), db: Session = Depends(get_db)):
     """Approve/reject many news items at once. Body: {ids: [...], status: "..."}"""
@@ -2371,8 +2537,26 @@ def companies_page(request: Request):
 
 @app.get("/coverage", response_class=HTMLResponse)
 def coverage_page(request: Request):
-    """Search coverage page - per-company search history/visibility."""
+    """Com'e' andata la ricerca, azienda per azienda.
+
+    Solo diagnosi. Il giro settimanale sta in /flow e la validazione delle
+    notizie in /triage: erano tutti e tre su questa pagina, e cercare un
+    errore di una fonte significava passare in mezzo all'approvazione
+    delle notizie.
+    """
     return render(request, "coverage.html")
+
+
+@app.get("/flow", response_class=HTMLResponse)
+def flow_page(request: Request):
+    """Lo stato del giro settimanale: cosa manca perche' giri da solo."""
+    return render(request, "flow.html")
+
+
+@app.get("/triage", response_class=HTMLResponse)
+def triage_page(request: Request):
+    """Validazione rapida: una notizia alla volta, da tastiera."""
+    return render(request, "triage.html")
 
 
 @app.get("/clusters", response_class=HTMLResponse)

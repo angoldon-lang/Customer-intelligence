@@ -4,6 +4,49 @@ Tutte le modifiche rilevanti a questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/) e il progetto
 usa [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.23.0] - 2026-11-28
+
+### Added
+- **Validazione rapida** (`/triage`), pagina nuova pensata per centinaia
+  di notizie: una alla volta, guidata da tastiera.
+  - `A` approva, `R` rifiuta, `S` salta, `O` apre l'articolo, `Z` annulla
+    l'ultima. Con `Maiusc` si decidono in un colpo tutte le notizie da
+    validare della stessa azienda: e' la scorciatoia per i clienti che
+    portano solo rumore.
+  - **Le decisioni non aspettano il server**: si accumulano e partono a
+    gruppi di cinque (o dopo un attimo di pausa). Misurato: 40 decisioni
+    in 695 ms, cioe' 17 ms l'una, con 8 chiamate invece di 40.
+  - La coda arriva con tutto il necessario per decidere (titolo, sintesi,
+    perche' conta, punteggio, fonte, azienda): nessuna chiamata per
+    notizia. Ordinata per azienda e, dentro ogni azienda, per rilevanza,
+    cosi' non si ricostruisce il contesto a ogni voce.
+  - Filtri per rilevanza minima e cluster, barra di avanzamento, e le
+    decisioni non ancora inviate partono comunque se si chiude la pagina.
+- **Flusso settimanale** (`/flow`), pagina a se': cosa manca perche' il
+  giro settimanale funzioni da solo, piu' quante notizie aspettano una
+  scelta.
+- `GET /api/triage`, `POST /api/triage/decisions` (decisioni diverse in
+  una sola chiamata) e `POST /api/triage/company/{id}`.
+
+### Changed
+- **La pagina Copertura ricerca fa solo diagnosi.** Conteneva anche il
+  flusso settimanale e l'approvazione delle notizie: cercare perche' una
+  fonte non rispondeva significava passare in mezzo all'approvazione.
+  Ora dice com'e' andata la ricerca azienda per azienda, e rimanda alle
+  altre due pagine.
+
+### Fixed
+- L'annullamento (`Z`) falliva in silenzio quando la decisione era gia'
+  stata inviata: l'endpoint vuole `status` come parametro nell'URL e lo
+  si passava nel corpo JSON. Era il caso che conta, perche' si annulla
+  proprio dopo essere andati veloci. Ora, se non riesce, lo dice.
+
+### Note
+- 369 test, 25 nuovi. Flusso provato con 218 notizie da validare: coda,
+  decisioni da tastiera, invio a gruppi, annullamento dopo l'invio
+  (verificato che la notizia torni davvero a «da validare») e scorciatoia
+  per azienda.
+
 ## [0.22.0] - 2026-11-28
 
 ### Fixed

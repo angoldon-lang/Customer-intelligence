@@ -1,0 +1,321 @@
+{% extends "base.html" %}
+
+{% block page_title %}Validazione rapida{% endblock %}
+
+{% block content %}
+<div class="page-title">
+    <h2>Validazione rapida</h2>
+    <p>Una notizia alla volta, da tastiera. Le decisioni si inviano da sole mentre vai avanti.</p>
+</div>
+
+<div class="card" id="filters-card">
+    <div class="triage-filters">
+        <div class="form-group">
+            <label for="f-relevance">Rilevanza minima</label>
+            <select id="f-relevance">
+                <option value="0">Tutte</option>
+                <option value="5">5 e oltre</option>
+                <option value="6">6 e oltre</option>
+                <option value="7">7 e oltre — solo le importanti</option>
+            </select>
+        </div>
+        <div class="form-group">
+            <label for="f-cluster">Cluster</label>
+            <select id="f-cluster"><option value="">Tutti</option></select>
+        </div>
+        <div class="form-group" style="align-self: end;">
+            <button class="btn btn-ghost" id="reload">
+                <svg class="icon"><use href="#i-refresh"/></svg> Ricarica coda
+            </button>
+        </div>
+    </div>
+
+    <div class="triage-progress">
+        <div class="bar-track"><span class="bar-fill" id="progress-fill" style="width: 0"></span></div>
+        <span id="progress-text">—</span>
+    </div>
+</div>
+
+<div id="stage" style="margin-top: 20px;"></div>
+
+<div class="card" style="margin-top: 20px;">
+    <h3><svg class="icon"><use href="#i-list"/></svg> Scorciatoie</h3>
+    <div class="keys">
+        <span><kbd>A</kbd> approva</span>
+        <span><kbd>R</kbd> rifiuta</span>
+        <span><kbd>S</kbd> salta</span>
+        <span><kbd>O</kbd> apri l'articolo</span>
+        <span><kbd>Z</kbd> annulla l'ultima</span>
+        <span><kbd>⇧</kbd>+<kbd>A</kbd> approva tutte dell'azienda</span>
+        <span><kbd>⇧</kbd>+<kbd>R</kbd> rifiuta tutte dell'azienda</span>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+// La coda viene scaricata una volta sola, con dentro tutto il necessario
+// per decidere. Le decisioni non aspettano il server: si accumulano e
+// partono a gruppi, cosi' la pagina non si ferma mai fra una notizia e
+// l'altra.
+let coda = [];        // notizie ancora da decidere
+let indice = 0;       // dove siamo
+let totale = 0;       // quante ne avevamo all'inizio
+let rimaste = 0;      // quante restano in archivio, oltre a quelle caricate
+let inSospeso = [];   // decisioni prese e non ancora inviate
+let storico = [];     // per annullare
+let invioProgrammato = null;
+
+const nf = new Intl.NumberFormat('it-IT');
+const stage = document.getElementById('stage');
+
+function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"]/g,
+        c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+}
+
+// --- invio delle decisioni ------------------------------------------
+
+function programmaInvio() {
+    // A gruppi di cinque, o dopo un attimo di pausa: con centinaia di
+    // voci, una chiamata per notizia e' il motivo per cui si aspetta.
+    if (inSospeso.length >= 5) return inviaOra();
+    clearTimeout(invioProgrammato);
+    invioProgrammato = setTimeout(inviaOra, 1500);
+}
+
+async function inviaOra() {
+    clearTimeout(invioProgrammato);
+    if (!inSospeso.length) return;
+    const lotto = inSospeso;
+    inSospeso = [];
+    try {
+        await fetch('/api/triage/decisions', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ decisions: lotto }),
+        });
+    } catch (e) {
+        // Se la rete cade le decisioni tornano in coda: meglio inviarle
+        // due volte (l'esito non cambia) che perderle.
+        inSospeso = lotto.concat(inSospeso);
+    }
+}
+
+// Chiudere la pagina con decisioni non inviate le perderebbe.
+window.addEventListener('beforeunload', () => {
+    if (!inSospeso.length) return;
+    navigator.sendBeacon('/api/triage/decisions',
+        new Blob([JSON.stringify({ decisions: inSospeso })], { type: 'application/json' }));
+});
+document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') inviaOra();
+});
+
+// --- la coda ---------------------------------------------------------
+
+function decidi(stato) {
+    const n = coda[indice];
+    if (!n) return;
+    inSospeso.push({ id: n.id, status: stato });
+    storico.push({ id: n.id, indice, stato });
+    indice++;
+    programmaInvio();
+    disegna();
+}
+
+function salta() {
+    if (indice < coda.length) { indice++; disegna(); }
+}
+
+async function annulla() {
+    const ultima = storico.pop();
+    if (!ultima) return;
+    // Se e' gia' partita verso il server va rimessa a "da validare";
+    // se e' ancora in attesa basta toglierla dalla pila.
+    const inAttesa = inSospeso.findIndex(d => d.id === ultima.id);
+    if (inAttesa >= 0) {
+        inSospeso.splice(inAttesa, 1);
+    } else {
+        // status e' un parametro nell'URL, non nel corpo: passarlo come
+        // JSON faceva fallire la chiamata senza che si vedesse niente,
+        // e l'annullamento serve proprio quando la decisione e' gia'
+        // partita.
+        const r = await fetch(`/api/news/${ultima.id}/status?status=New`, { method: 'POST' })
+            .catch(() => null);
+        if (!r || !r.ok) {
+            alert("Non sono riuscito ad annullare: la notizia resta come l'avevi decisa.");
+            storico.push(ultima);
+            return;
+        }
+    }
+    indice = ultima.indice;
+    disegna();
+}
+
+async function tuttaAzienda(stato) {
+    const n = coda[indice];
+    if (!n) return;
+    if (n.company_pending > 1 &&
+        !confirm(`${stato === 'Approved' ? 'Approvare' : 'Rifiutare'} tutte le `
+                 + `${n.company_pending} notizie da validare di ${n.company_name}?`)) return;
+
+    await inviaOra();
+    const r = await fetch(`/api/triage/company/${n.company_id}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: stato, min_relevance: Number(document.getElementById('f-relevance').value) || 0 }),
+    }).then(r => r.json());
+
+    // Le notizie decise spariscono dalla coda senza ricaricarla: la
+    // posizione resta dov'era.
+    const decise = new Set(r.ids || []);
+    const prima = coda.length;
+    coda = coda.filter((v, i) => i < indice || !decise.has(v.id));
+    totale -= (prima - coda.length);
+    disegna();
+}
+
+// --- disegno ---------------------------------------------------------
+
+function disegna() {
+    const fatte = Math.min(indice, totale);
+    const perc = totale ? (fatte / totale) * 100 : 0;
+    document.getElementById('progress-fill').style.width = perc + '%';
+    document.getElementById('progress-text').textContent =
+        totale ? `${nf.format(fatte)} di ${nf.format(totale)} in coda`
+               + (rimaste > totale ? ` · ${nf.format(rimaste - totale)} oltre il blocco caricato` : '')
+               : 'Niente da validare';
+
+    const n = coda[indice];
+    if (!n) {
+        stage.innerHTML = `<div class="card"><div class="empty-state">
+            <svg class="icon"><use href="#i-check"/></svg>
+            <h3 style="margin: 6px 0;">Coda finita</h3>
+            <p>${totale ? nf.format(totale) + ' notizie validate.' : "Non c'è niente da validare."}
+            ${rimaste > totale ? 'Ricarica la coda per il blocco successivo.' : ''}</p>
+            <div style="margin-top: 14px; display: flex; gap: 10px; justify-content: center;">
+                <button class="btn btn-primary" id="again">Ricarica coda</button>
+                <a class="btn btn-ghost" href="/reports">Vai ai report</a>
+            </div></div></div>`;
+        const b = document.getElementById('again');
+        if (b) b.addEventListener('click', carica);
+        inviaOra();
+        return;
+    }
+
+    const quando = n.published_date
+        ? new Date(n.published_date).toLocaleDateString('it-IT', { day: 'numeric', month: 'long', year: 'numeric' })
+        : null;
+    const punteggio = Math.round(n.relevance_score || 0);
+    const classe = punteggio >= 7 ? 'badge-success' : punteggio >= 5 ? 'badge-primary' : 'badge-neutral';
+
+    stage.innerHTML = `
+    <div class="card triage-card">
+        <div class="triage-meta">
+            <a href="/news?company_id=${n.company_id}" class="triage-company">
+                <svg class="icon"><use href="#i-building"/></svg> ${esc(n.company_name)}
+            </a>
+            <span class="badge ${classe}">Rilevanza ${punteggio}</span>
+            ${n.category ? `<span class="badge badge-neutral">${esc(n.category)}</span>` : ''}
+            ${n.company_pending > 1
+                ? `<span class="triage-count">${n.company_pending} da validare per questa azienda</span>` : ''}
+        </div>
+
+        <h3 class="triage-title">
+            <a href="${esc(n.url)}" target="_blank" rel="noopener">${esc(n.title)}</a>
+        </h3>
+
+        <p class="triage-source">${esc(n.source_name || 'Fonte sconosciuta')}${quando ? ' · ' + quando : ''}</p>
+
+        ${n.summary ? `<p class="triage-text">${esc(n.summary)}</p>` : ''}
+        ${n.why_it_matters ? `<p class="triage-why"><strong>Perché conta:</strong> ${esc(n.why_it_matters)}</p>` : ''}
+
+        <div class="triage-actions">
+            <button class="btn btn-success" data-do="Approved">
+                <svg class="icon"><use href="#i-check"/></svg> Approva <kbd>A</kbd>
+            </button>
+            <button class="btn btn-danger" data-do="Rejected">
+                <svg class="icon"><use href="#i-x"/></svg> Rifiuta <kbd>R</kbd>
+            </button>
+            <button class="btn btn-ghost" data-do="skip">Salta <kbd>S</kbd></button>
+            <span style="flex: 1"></span>
+            <button class="btn btn-ghost btn-sm" data-do="undo" ${storico.length ? '' : 'disabled'}>
+                Annulla <kbd>Z</kbd>
+            </button>
+        </div>
+
+        ${n.company_pending > 1 ? `
+        <div class="triage-bulk">
+            Tutte le ${n.company_pending} di ${esc(n.company_name)}:
+            <button class="btn btn-ghost btn-sm" data-do="all-ok">Approva</button>
+            <button class="btn btn-ghost btn-sm" data-do="all-no">Rifiuta</button>
+        </div>` : ''}
+    </div>`;
+
+    stage.querySelectorAll('[data-do]').forEach(b => b.addEventListener('click', () => {
+        const a = b.dataset.do;
+        if (a === 'skip') salta();
+        else if (a === 'undo') annulla();
+        else if (a === 'all-ok') tuttaAzienda('Approved');
+        else if (a === 'all-no') tuttaAzienda('Rejected');
+        else decidi(a);
+    }));
+}
+
+// --- tastiera --------------------------------------------------------
+
+document.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const dentroUnCampo = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (dentroUnCampo) return;
+
+    const k = e.key.toLowerCase();
+    if (k === 'a') { e.preventDefault(); e.shiftKey ? tuttaAzienda('Approved') : decidi('Approved'); }
+    else if (k === 'r') { e.preventDefault(); e.shiftKey ? tuttaAzienda('Rejected') : decidi('Rejected'); }
+    else if (k === 's' || e.key === 'ArrowDown') { e.preventDefault(); salta(); }
+    else if (k === 'z') { e.preventDefault(); annulla(); }
+    else if (k === 'o') {
+        const n = coda[indice];
+        if (n) { e.preventDefault(); window.open(n.url, '_blank', 'noopener'); }
+    }
+});
+
+// --- caricamento -----------------------------------------------------
+
+async function carica() {
+    await inviaOra();
+    const rel = document.getElementById('f-relevance').value;
+    const cl = document.getElementById('f-cluster').value;
+    const q = new URLSearchParams({ min_relevance: rel, limit: 150 });
+    if (cl) q.set('cluster_id', cl);
+
+    stage.innerHTML = '<div class="card"><div class="empty-state">Carico la coda…</div></div>';
+    const d = await fetch('/api/triage?' + q).then(r => r.json());
+
+    coda = d.items;
+    totale = d.items.length;
+    rimaste = d.remaining;
+    indice = 0;
+    storico = [];
+    disegna();
+}
+
+async function cluster() {
+    const d = await fetch('/api/clusters').then(r => r.json()).catch(() => ({ clusters: [] }));
+    const sel = document.getElementById('f-cluster');
+    (d.clusters || []).forEach(c => {
+        const o = document.createElement('option');
+        o.value = c.id; o.textContent = c.cluster_name;
+        sel.appendChild(o);
+    });
+}
+
+document.getElementById('reload').addEventListener('click', carica);
+document.getElementById('f-relevance').addEventListener('change', carica);
+document.getElementById('f-cluster').addEventListener('change', carica);
+
+cluster();
+carica();
+</script>
+{% endblock %}

@@ -1,0 +1,92 @@
+{% extends "base.html" %}
+
+{% block page_title %}Flusso settimanale{% endblock %}
+
+{% block content %}
+<div class="page-title">
+    <h2>Flusso settimanale</h2>
+    <p>Cosa manca perché ogni settimana il sistema cerchi, classifichi e invii il report da solo</p>
+</div>
+
+<div class="card">
+    <div class="chart-head">
+        <h3><svg class="icon"><use href="#i-compass"/></svg> Stato del flusso</h3>
+        <button type="button" class="btn btn-ghost btn-sm" id="recheck">
+            <svg class="icon"><use href="#i-refresh"/></svg> Ricontrolla
+        </button>
+    </div>
+    <div id="summary" class="hint" style="margin: 14px 0 18px;">Verifica in corso…</div>
+    <div id="steps"></div>
+</div>
+
+<div class="grid-2" style="margin-top: 20px;">
+    <div class="card">
+        <h3><svg class="icon"><use href="#i-check"/></svg> Validare le notizie</h3>
+        <p class="chart-sub">Il passaggio che richiede più tempo ogni settimana.</p>
+        <div class="number" id="pending-count" style="font-size: 32px; margin: 4px 0 2px;">—</div>
+        <div class="caption" style="color: var(--ink-faint); font-size: 12.5px;">notizie in attesa di una tua scelta</div>
+        <div style="margin-top: 16px;">
+            <a href="/triage" class="btn btn-primary">
+                <svg class="icon"><use href="#i-scan"/></svg> Apri la validazione rapida
+            </a>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3><svg class="icon"><use href="#i-radar"/></svg> Com'è andata la ricerca</h3>
+        <p class="chart-sub">Se una fonte non risponde o un'azienda non è cercabile, si vede qui.</p>
+        <div style="margin-top: 16px; display: flex; flex-wrap: wrap; gap: 10px;">
+            <a href="/coverage" class="btn btn-ghost">
+                <svg class="icon"><use href="#i-scan"/></svg> Copertura ricerca
+            </a>
+            <a href="/settings#log" class="btn btn-ghost">
+                <svg class="icon"><use href="#i-list"/></svg> Log delle ricerche
+            </a>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function carica() {
+    const riepilogo = document.getElementById('summary');
+    const passi = document.getElementById('steps');
+
+    try {
+        const d = await fetch('/api/workflow/status').then(r => r.json());
+
+        riepilogo.textContent = (d.ready ? '✓ ' : '⚠ ') + d.summary;
+        riepilogo.style.background = d.ready ? 'var(--ok-soft)' : 'var(--warn-soft)';
+        riepilogo.style.borderLeftColor = d.ready ? 'var(--ok)' : 'var(--warn)';
+
+        passi.innerHTML = (d.steps || []).map((s, i) => `
+            <div class="flow-step ${s.done ? 'done' : ''}">
+                <span class="flow-mark">
+                    <svg class="icon"><use href="#${s.done ? 'i-check' : 'i-clock'}"/></svg>
+                </span>
+                <span class="flow-body">
+                    <strong>${i + 1}. ${s.title}</strong>
+                    <small>${s.detail}</small>
+                    ${s.done ? '' : `<small class="todo">${s.todo}</small>`}
+                </span>
+                ${s.done ? '' : `<a href="${s.link}" class="btn btn-sm btn-primary">Sistema</a>`}
+            </div>`).join('');
+    } catch (e) {
+        riepilogo.textContent = 'Impossibile verificare il flusso: ' + e.message;
+    }
+}
+
+async function daValidare() {
+    try {
+        const d = await fetch('/api/triage?limit=1').then(r => r.json());
+        document.getElementById('pending-count').textContent =
+            new Intl.NumberFormat('it-IT').format(d.remaining);
+    } catch (e) { /* il riquadro resta con il trattino */ }
+}
+
+document.getElementById('recheck').addEventListener('click', () => { carica(); daValidare(); });
+carica();
+daValidare();
+</script>
+{% endblock %}
