@@ -34,6 +34,25 @@ https://{$SITE_HOST:localhost}:8001 {
 
 	encode zstd gzip
 
+	# Il certificato radice da installare sui computer che useranno la
+	# dashboard, scaricabile da qui.
+	#
+	# Lo serve il proxy e non l'applicazione per due motivi. Caddy tiene
+	# la cartella PKI a 0700 perche' contiene anche le CHIAVI PRIVATE
+	# della CA, quindi l'applicazione - che gira come utente senza
+	# privilegi - non puo' leggerla; e montargliela comunque le
+	# esporrebbe quelle chiavi, con cui si potrebbero emettere
+	# certificati creduti validi da ogni computer che ha installato la
+	# radice. Qui esce un solo file, e solo quello: una chiave pubblica,
+	# fatta per essere distribuita.
+	handle /ca.crt {
+		root * /data/caddy/pki/authorities/local
+		rewrite * /root.crt
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=customer-intelligence-ca.crt"
+		file_server
+	}
+
 	reverse_proxy app:8001 {
 		# L'applicazione non deve credere di stare in HTTP: senza questi
 		# header genererebbe link http:// nelle pagine e nei report.

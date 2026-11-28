@@ -4,6 +4,42 @@ Tutte le modifiche rilevanti a questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/) e il progetto
 usa [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.23.1] - 2026-11-28
+
+### Added
+- **Impostazioni > Certificato HTTPS**: il certificato radice da
+  installare sui computer che usano la dashboard, con il pulsante per
+  scaricarlo e le istruzioni per macOS, Windows e Firefox. Installato una
+  volta, il browser smette di avvisare. Il riquadro compare solo quando
+  serve: con un certificato pubblico non c'e' niente da installare.
+- `scripts/certificato-ca.sh` per ottenere lo stesso file dal terminale,
+  con impronta e istruzioni, utile per distribuirlo ai colleghi o quando
+  la dashboard non e' ancora raggiungibile.
+
+### Security
+- **Il file lo serve il proxy, non l'applicazione.** Il primo tentativo
+  montava i dati di Caddy dentro al container dell'app in sola lettura:
+  non funzionava (la cartella PKI e' a 0700 e l'app gira come utente
+  senza privilegi) e, cosa piu' grave, in quella cartella ci sono anche
+  le **chiavi private della CA**. Darle in lettura all'applicazione
+  avrebbe fatto si' che un suo problema di sicurezza permettesse di
+  emettere certificati creduti validi da ogni computer che ha installato
+  la radice. Ora Caddy pubblica un solo file, `/ca.crt`, e solo quello.
+  Verificato: ogni tentativo di risalire alle chiavi (`/ca.crt/root.key`,
+  `/ca.crt/../root.key`, varianti con codifica percentuale) finisce alla
+  pagina di accesso, nessuna chiave esce.
+
+### Note
+- Let's Encrypt non puo' emettere certificati per un indirizzo IP privato
+  come quello su cui gira questa installazione: non e' una limitazione
+  aggirabile. Il rinnovo automatico, pero', c'e' gia' ed e' piu' frequente
+  di quanto chiesto. Tempi misurati sui certificati emessi davvero:
+  certificato del sito 12 ore, intermedio 7 giorni, radice da installare
+  10 anni, i primi due rinnovati da soli.
+  `DOCKER.md` spiega cosa servirebbe per un certificato pubblico (un nome
+  di dominio, piu' la verifica via DNS se il server resta interno).
+- 374 test, 5 nuovi.
+
 ## [0.23.0] - 2026-11-28
 
 ### Added

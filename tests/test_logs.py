@@ -239,3 +239,58 @@ def test_the_health_check_is_kept_out_of_the_access_log():
     assert not filtro.filter(riga('127.0.0.1 - "GET /healthz HTTP/1.1" 200'))
     assert filtro.filter(riga('127.0.0.1 - "GET /api/monitoring/status HTTP/1.1" 200'))
     assert filtro.filter(riga("[NewsSearcher] Aquafil S.p.A.: 4 notizie trovate"))
+
+
+# --- certificato per l'installazione ----------------------------------
+
+def test_the_status_says_there_is_nothing_to_install_by_default(client, monkeypatch):
+    """Con un certificato pubblico non si installa niente, e il riquadro
+    in Impostazioni non deve nemmeno comparire."""
+    monkeypatch.delenv("CA_DOWNLOAD_URL", raising=False)
+
+    d = client.get("/api/admin/certificate").json()
+
+    assert d["local_authority"] is False
+    assert d["download_url"] is None
+    assert d["renewal"]["automatic"] is False
+
+
+def test_the_status_points_at_the_download_when_the_authority_is_local(client, monkeypatch):
+    monkeypatch.setenv("CA_DOWNLOAD_URL", "/ca.crt")
+
+    d = client.get("/api/admin/certificate").json()
+
+    assert d["local_authority"] is True
+    assert d["download_url"] == "/ca.crt"
+
+
+def test_the_measured_renewal_times_are_reported(client):
+    """Sono i tempi letti sui certificati emessi davvero da questa
+    configurazione, non una stima."""
+    r = client.get("/api/admin/certificate").json()["renewal"]
+
+    assert r["leaf_hours"] == 12
+    assert r["intermediate_days"] == 7
+    assert r["root_years"] == 10
+
+
+def test_the_application_never_reads_the_certificate_authority_files():
+    """La cartella PKI di Caddy contiene anche le chiavi private della CA:
+    darle in lettura all'applicazione permetterebbe, con un suo problema
+    di sicurezza, di emettere certificati creduti validi da ogni computer
+    che ha installato la radice. Il file lo pubblica il proxy."""
+    import pathlib as _p
+
+    sorgente = _p.Path("app/main.py").read_text()
+    assert "/caddy-data" not in sorgente
+    assert "pki/authorities" not in sorgente
+
+    compose = _p.Path("docker-compose.yml").read_text()
+    assert "caddy_data:/" not in compose.split("proxy:")[0], \
+        "il servizio app non deve montare i dati del proxy"
+
+
+def test_the_certificate_status_needs_a_session(client):
+    client.cookies.clear()
+
+    assert client.get("/api/admin/certificate").status_code == 401

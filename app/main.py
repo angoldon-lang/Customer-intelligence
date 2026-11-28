@@ -508,6 +508,36 @@ def dashboard_data(days: int = 30, db: Session = Depends(get_db)):
     }
 
 
+@app.get("/api/admin/certificate")
+def certificate_status(request: Request):
+    """Com'e' messo il certificato del sito, in forma leggibile.
+
+    Risponde alla domanda pratica: il browser avvisera' ancora? e il
+    rinnovo sta funzionando?
+    """
+    # Il file non lo legge l'applicazione: Caddy tiene la cartella PKI a
+    # 0700 perche' contiene anche le chiavi private della CA, e darle in
+    # lettura a questo processo le esporrebbe. Il proxy pubblica solo la
+    # radice, e qui arriva il suo indirizzo.
+    download = os.getenv("CA_DOWNLOAD_URL", "").strip()
+
+    return {
+        # https:// nell'indirizzo con cui si e' arrivati qui: se il proxy
+        # non c'e', questa e' la risposta onesta.
+        "https": request.url.scheme == "https"
+                 or request.headers.get("x-forwarded-proto") == "https",
+        "local_authority": bool(download),
+        "download_url": download or None,
+        # Misurato sui certificati emessi davvero da questa configurazione.
+        "renewal": {
+            "leaf_hours": 12,
+            "intermediate_days": 7,
+            "root_years": 10,
+            "automatic": bool(download),
+        },
+    }
+
+
 @app.get("/healthz")
 def container_health():
     """Risposta minima per il controllo di salute del container.

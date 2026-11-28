@@ -55,6 +55,11 @@
         </form>
     </div>
 
+    <div class="card" id="cert-card" style="display: none;">
+        <h3><svg class="icon"><use href="#i-lock"/></svg> Certificato HTTPS</h3>
+        <div id="cert-body"></div>
+    </div>
+
     <div class="card">
         <h3><svg class="icon"><use href="#i-mail"/></svg> Configurazione Email (SMTP)</h3>
         <form id="smtp-form">
@@ -1256,8 +1261,50 @@
     loadRuns();
     checkAPIStatus();
     checkSchedulerStatus();
+
+    // Il riquadro compare solo quando c'e' davvero qualcosa da fare:
+    // con un certificato pubblico non si installa niente.
+    async function loadCertificate() {
+        let d;
+        try {
+            d = await fetch('/api/admin/certificate').then(r => r.json());
+        } catch (e) { return; }
+        if (!d.local_authority) return;
+
+        document.getElementById('cert-card').style.display = '';
+        document.getElementById('cert-body').innerHTML = `
+            <p style="color: var(--ink-soft); font-size: 13.5px; line-height: 1.6;">
+                Il certificato di questo sito è emesso dall'autorità locale del proxy,
+                perché senza un nome di dominio pubblico Let's Encrypt non può emetterne uno
+                (non certifica indirizzi IP privati). La connessione <strong>è cifrata lo
+                stesso</strong>, ma il browser avvisa finché non conosce chi l'ha emesso.
+            </p>
+            <p style="color: var(--ink-soft); font-size: 13.5px; line-height: 1.6;">
+                <strong>Installa questo certificato</strong> sui computer che useranno la
+                dashboard e l'avviso sparisce. Va fatto una volta: dura dieci anni.
+                I certificati del sito si rinnovano da soli (ogni 12 ore), senza che tu
+                debba fare niente.
+            </p>
+            <div style="display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0;">
+                <a class="btn btn-primary" href="${d.download_url}">
+                    <svg class="icon"><use href="#i-download"/></svg> Scarica il certificato
+                </a>
+            </div>
+            <div class="hint" style="margin: 0;">
+                <strong>macOS</strong>: doppio clic sul file → si apre Accesso Portachiavi →
+                scegli il portachiavi <em>Sistema</em> → poi doppio clic sul certificato
+                appena aggiunto, apri <em>Attendibilità</em> e imposta «Fidati sempre».<br>
+                <strong>Windows</strong>: doppio clic → Installa certificato → Computer
+                locale → Colloca tutti i certificati nel seguente archivio →
+                <em>Autorità di certificazione radice attendibili</em>.<br>
+                <strong>Firefox</strong> usa un archivio suo: Impostazioni → Privacy e
+                sicurezza → Certificati → Mostra certificati → Autorità → Importa.
+            </div>`;
+    }
+
     loadProvidersStatus();
     loadRSSSources();
+    loadCertificate();
 
     // Refresh scheduler status every 10 seconds
     setInterval(checkSchedulerStatus, 10000);

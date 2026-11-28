@@ -390,25 +390,57 @@ In pratica: **la connessione è cifrata**, ma al primo accesso il browser
 mostra un avviso di sicurezza, perché non conosce chi ha emesso il
 certificato. Per una dashboard interna è accettabile.
 
-Se l'avviso ti dà fastidio, il certificato radice di Caddy si può
-installare sui computer che useranno la dashboard. Lo estrai così:
+### Togliere l'avviso del browser
+
+Il certificato radice del proxy si installa sui computer che useranno la
+dashboard, e l'avviso sparisce. **Lo trovi in Impostazioni → Certificato
+HTTPS**, con il pulsante per scaricarlo e le istruzioni per il tuo
+sistema. Il riquadro compare solo quando serve davvero.
+
+Per distribuirlo ai colleghi senza fargli aprire la dashboard, o se la
+dashboard non è ancora raggiungibile:
 
 ```bash
-docker compose cp proxy:/data/caddy/pki/authorities/local/root.crt ./caddy-root.crt
+./scripts/certificato-ca.sh
 ```
 
-e lo importi fra le autorità di certificazione attendibili (su macOS:
-Accesso Portachiavi → Sistema → trascina il file → doppio clic → "Fidati
-sempre"; su Windows: doppio clic → Installa certificato → Computer locale
-→ Autorità di certificazione radice attendibili).
+Stampa anche l'impronta, utile per verificare che sia lo stesso file se lo
+mandi per email.
 
 Verificato: la catena del certificato servito si verifica contro quel file
 radice e copre l'indirizzo in `SITE_HOST` (anche quando è un IP). Quindi
 importarlo elimina davvero l'avviso, non lo aggira.
 
-Se invece ti serve un certificato pubblicamente valido, l'unica strada è
-che qualcosa risponda sulla 443: la variante B, dietro un reverse proxy
-che tiene lui le porte standard.
+### I rinnovi, misurati
+
+Non c'è niente da pianificare: il proxy rinnova da sé, e questi sono i
+tempi reali di questa configurazione, letti sui certificati che emette.
+
+| | Durata | Rinnovo |
+|---|---|---|
+| Certificato del sito | 12 ore | automatico |
+| Intermedio | 7 giorni | automatico |
+| **Radice da installare** | **10 anni** | una volta sola, a mano |
+
+Installi la radice una volta e non ci pensi più per dieci anni: i
+certificati del sito cambiano continuamente, ma restano firmati da quella.
+
+### E se volessi un certificato Let's Encrypt?
+
+Serve un **nome di dominio pubblico**: Let's Encrypt non emette
+certificati per indirizzi IP privati come `10.254.254.90`, e non è una
+limitazione aggirabile. Con un dominio si aprono due strade:
+
+- **il server è raggiungibile da internet sulla 80 o sulla 443** → usa la
+  variante A: Caddy ottiene e rinnova il certificato da solo, senza altra
+  configurazione;
+- **il server resta interno** → serve la verifica via DNS (DNS-01), che
+  non richiede di essere raggiungibili da fuori ma richiede un Caddy
+  ricompilato con il plugin del tuo provider DNS e le sue credenziali API.
+
+Senza dominio pubblico, il certificato interno descritto sopra è il
+massimo ottenibile — e, con la radice installata, dal punto di vista del
+browser è equivalente.
 
 ### Preferisci HTTP semplice?
 

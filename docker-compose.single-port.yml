@@ -16,6 +16,14 @@
 # funziona solo sulla porta 80 o sulla 443. Vedi DOCKER.md, variante D.
 
 services:
+  app:
+    environment:
+      # Dice alla pagina Impostazioni che il certificato e' emesso
+      # dall'autorita' locale e dove scaricare la radice da installare.
+      # Il file lo serve il proxy: vedi la spiegazione nel
+      # Caddyfile.single-port.
+      CA_DOWNLOAD_URL: /ca.crt
+
   proxy:
     environment:
       # Deve arrivare dentro al container: il Caddyfile lo legge per
