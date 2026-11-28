@@ -46,25 +46,27 @@
         <button class="btn btn-sm btn-danger" onclick="bulkDelete()" style="margin-left: auto;"><svg class="icon"><use href="#i-trash"/></svg> Elimina</button>
     </div>
 
-    <table class="table">
-        <thead>
-            <tr>
-                <th style="width: 32px;"></th>
-                <th>Ragione Sociale</th>
-                <th>Tipo</th>
-                <th>Stato</th>
-                <th>Email</th>
-                <th>Sito Web</th>
-                <th>Account Owner</th>
-                <th>Azioni</th>
-            </tr>
-        </thead>
-        <tbody id="companies-table">
-            <tr>
-                <td colspan="8" style="text-align: center; color: #7f8c8d;">Caricamento...</td>
-            </tr>
-        </tbody>
-    </table>
+    <div class="table-scroll">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th style="width: 32px;"></th>
+                    <th>Ragione Sociale</th>
+                    <th>Tipo</th>
+                    <th>Stato</th>
+                    <th>Email</th>
+                    <th>Sito Web</th>
+                    <th>Account Owner</th>
+                    <th>Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="companies-table">
+                <tr>
+                    <td colspan="8" style="text-align: center; color: #7f8c8d;">Caricamento...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 
     <div id="empty-state" style="display: none; padding: 40px 20px; text-align: center; color: #7f8c8d;">
         <p>Nessuna azienda trovata. <a href="/upload">Importa aziende</a></p>

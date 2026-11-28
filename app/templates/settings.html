@@ -343,16 +343,18 @@
             </a>
         </div>
         <div style="overflow-x: auto;">
-            <table class="table" style="margin: 0;">
-                <thead>
-                    <tr>
-                        <th>Avvio</th><th>Durata</th><th>Aziende</th><th>Notizie</th><th>Errori</th><th>Stato</th>
-                    </tr>
-                </thead>
-                <tbody id="runs-table">
-                    <tr><td colspan="6" style="text-align:center; color: var(--ink-faint);">Caricamento...</td></tr>
-                </tbody>
-            </table>
+            <div class="table-scroll">
+                <table class="table" style="margin: 0;">
+                    <thead>
+                        <tr>
+                            <th>Avvio</th><th>Durata</th><th>Aziende</th><th>Notizie</th><th>Errori</th><th>Stato</th>
+                        </tr>
+                    </thead>
+                    <tbody id="runs-table">
+                        <tr><td colspan="6" style="text-align:center; color: var(--ink-faint);">Caricamento...</td></tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
@@ -369,36 +371,38 @@
 
     <div class="card">
         <h3><svg class="icon"><use href="#i-info"/></svg> Info sistema</h3>
-        <table class="table" style="margin: 0;">
-            <tr>
-                <td><strong>Versione app:</strong></td>
-                <td id="app-version">-</td>
-            </tr>
-            <tr>
-                <td><strong>Database:</strong></td>
-                <td>SQLite</td>
-            </tr>
-            <tr>
-                <td><strong>Backend:</strong></td>
-                <td>FastAPI</td>
-            </tr>
-            <tr>
-                <td><strong>AI Model:</strong></td>
-                <td>Claude (Anthropic)</td>
-            </tr>
-            <tr>
-                <td><strong>SDK anthropic:</strong></td>
-                <td id="anthropic-sdk">-</td>
-            </tr>
-            <tr>
-                <td><strong>Fase roadmap:</strong></td>
-                <td>1 - MVP</td>
-            </tr>
-            <tr>
-                <td><strong>Ultima azione:</strong></td>
-                <td id="last-action">-</td>
-            </tr>
-        </table>
+        <div class="table-scroll">
+            <table class="table" style="margin: 0;">
+                <tr>
+                    <td><strong>Versione app:</strong></td>
+                    <td id="app-version">-</td>
+                </tr>
+                <tr>
+                    <td><strong>Database:</strong></td>
+                    <td>SQLite</td>
+                </tr>
+                <tr>
+                    <td><strong>Backend:</strong></td>
+                    <td>FastAPI</td>
+                </tr>
+                <tr>
+                    <td><strong>AI Model:</strong></td>
+                    <td>Claude (Anthropic)</td>
+                </tr>
+                <tr>
+                    <td><strong>SDK anthropic:</strong></td>
+                    <td id="anthropic-sdk">-</td>
+                </tr>
+                <tr>
+                    <td><strong>Fase roadmap:</strong></td>
+                    <td>1 - MVP</td>
+                </tr>
+                <tr>
+                    <td><strong>Ultima azione:</strong></td>
+                    <td id="last-action">-</td>
+                </tr>
+            </table>
+        </div>
     </div>
 
 </div>

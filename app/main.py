@@ -392,6 +392,122 @@ def read_root(request: Request):
     return render(request, "index.html")
 
 
+DASHBOARD_RANGES = {7: "7 giorni", 30: "30 giorni", 90: "90 giorni"}
+
+
+@app.get("/api/dashboard")
+def dashboard_data(days: int = 30, db: Session = Depends(get_db)):
+    """Tutto quello che serve alla dashboard, contato dal database.
+
+    Un endpoint solo, con i conteggi fatti in SQL: la pagina prima
+    scaricava l'elenco completo di aziende, notizie, cluster e report per
+    poi limitarsi a contarne le righe nel browser, e con un'anagrafica
+    vera erano megabyte per mostrare quattro numeri.
+    """
+    if days not in DASHBOARD_RANGES:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Periodo non valido, usa uno tra {sorted(DASHBOARD_RANGES)}",
+        )
+
+    since = datetime.utcnow() - timedelta(days=days)
+
+    def count(model, *filters):
+        query = db.query(func.count(model.id))
+        for condition in filters:
+            query = query.filter(condition)
+        return query.scalar() or 0
+
+    # --- l'andamento giorno per giorno -------------------------------
+    # Le date si contano in SQL e poi si riempiono i buchi: un giorno
+    # senza notizie deve comparire come zero, non sparire dal grafico
+    # facendo sembrare continuo un andamento che non lo e'.
+    rows = (
+        db.query(
+            func.date(NewsItem.created_at).label("giorno"),
+            func.count(NewsItem.id).label("quante"),
+        )
+        .filter(NewsItem.created_at >= since)
+        .group_by("giorno")
+        .all()
+    )
+    per_giorno = {str(riga.giorno): riga.quante for riga in rows}
+    oggi = datetime.utcnow().date()
+    serie = [
+        {
+            "date": str(oggi - timedelta(days=offset)),
+            "count": per_giorno.get(str(oggi - timedelta(days=offset)), 0),
+        }
+        for offset in range(days - 1, -1, -1)
+    ]
+
+    def raggruppa(colonna, *filters):
+        query = db.query(colonna, func.count(NewsItem.id))
+        for condition in filters:
+            query = query.filter(condition)
+        return [
+            {"label": valore or "Non classificata", "count": quante}
+            for valore, quante in query.group_by(colonna).order_by(func.count(NewsItem.id).desc())
+        ]
+
+    # --- copertura: su quante aziende si e' trovato qualcosa ----------
+    monitorate = count(Company, Company.status == "Attiva")
+    con_notizie = (
+        db.query(func.count(func.distinct(NewsItem.company_id)))
+        .join(Company, Company.id == NewsItem.company_id)
+        .filter(Company.status == "Attiva", NewsItem.created_at >= since)
+        .scalar()
+    ) or 0
+
+    ultimo = db.query(MonitoringRun).order_by(MonitoringRun.started_at.desc()).first()
+
+    return {
+        "days": days,
+        "ranges": [{"days": d, "label": l} for d, l in sorted(DASHBOARD_RANGES.items())],
+        "totals": {
+            "companies": count(Company),
+            "companies_monitored": monitorate,
+            "companies_paused": count(Company, Company.status != "Attiva"),
+            "clusters": count(Cluster, Cluster.active == True),  # noqa: E712
+            "news": count(NewsItem),
+            "news_in_range": count(NewsItem, NewsItem.created_at >= since),
+            "news_pending": count(NewsItem, NewsItem.status.in_(["New", "Needs Review"])),
+            "reports": count(Report),
+        },
+        "per_day": serie,
+        "by_category": raggruppa(NewsItem.category, NewsItem.created_at >= since),
+        "by_status": raggruppa(NewsItem.status, NewsItem.created_at >= since),
+        "coverage": {
+            "monitored": monitorate,
+            "with_news": con_notizie,
+            "without_news": max(monitorate - con_notizie, 0),
+        },
+        "top_companies": [
+            {"id": cid, "name": nome, "count": quante}
+            for cid, nome, quante in (
+                db.query(Company.id, Company.company_name, func.count(NewsItem.id))
+                .join(NewsItem, NewsItem.company_id == Company.id)
+                .filter(NewsItem.created_at >= since)
+                .group_by(Company.id)
+                .order_by(func.count(NewsItem.id).desc())
+                .limit(6)
+            )
+        ],
+        "scheduler": {
+            "running": monitoring_scheduler.is_running,
+            "run_in_progress": monitoring_scheduler.run_in_progress,
+            "next_run_at": monitoring_scheduler.next_run_at(),
+            "interval_hours": monitoring_scheduler.interval_hours,
+        },
+        "last_run": {
+            "finished_at": ultimo.finished_at.isoformat() if ultimo and ultimo.finished_at else None,
+            "companies_processed": ultimo.companies_processed if ultimo else 0,
+            "news_found": ultimo.news_found if ultimo else 0,
+            "errors_count": ultimo.errors_count if ultimo else 0,
+        } if ultimo else None,
+    }
+
+
 @app.get("/healthz")
 def container_health():
     """Risposta minima per il controllo di salute del container.

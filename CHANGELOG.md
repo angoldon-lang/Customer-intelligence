@@ -4,6 +4,46 @@ Tutte le modifiche rilevanti a questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/) e il progetto
 usa [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.22.0] - 2026-11-28
+
+### Fixed
+- **La barra laterale copriva la prima colonna delle tabelle.** Non era un
+  problema di margini: le tabelle con molte colonne rendevano la pagina
+  piu' larga della finestra, compariva lo scorrimento orizzontale e la
+  barra laterale - che e' fissa - restava ferma mentre il contenuto le
+  scorreva sotto. Si vedeva solo con dati veri e finestre sotto i 1100px:
+  una tabella vuota non trabocca, ed e' il motivo per cui i controlli
+  precedenti non l'avevano preso.
+  Ora ogni tabella scorre dentro al proprio riquadro. Verificato da 760 a
+  1440px su tutte le pagine: nessun traboccamento.
+
+### Added
+- **Dashboard rifatta, con grafici interattivi.**
+  - Andamento delle notizie giorno per giorno, con selettore 7 / 30 / 90
+    giorni, linea di riferimento e riquadro informativo al passaggio del
+    mouse. I giorni senza notizie compaiono come zero: saltarli farebbe
+    sembrare continuo un andamento che non lo e'.
+  - Ripartizione per categoria, stato del flusso di approvazione, aziende
+    piu' citate (con link alle loro notizie) e percentuale di copertura.
+  - I quattro indicatori in alto dicono anche il contesto: quante aziende
+    non sono in monitoraggio, quante notizie in archivio, quando parte la
+    prossima ricerca.
+- **`GET /api/dashboard`**: i conteggi li fa il database. La pagina prima
+  scaricava gli elenchi completi di aziende, notizie, cluster e report per
+  poi contarne le righe nel browser - con un'anagrafica vera, megabyte per
+  mostrare quattro numeri.
+
+### Note
+- I colori delle serie non sono scelti a occhio: la tavolozza e' passata
+  al validatore (banda di luminosita', soglia di croma, separazione per
+  daltonismo, contrasto). Le tinte sotto il rapporto 3:1 sul fondo chiaro
+  obbligano l'etichetta scritta, quindi ogni barra porta sempre nome e
+  valore e il colore non e' mai la sola informazione. Gli stati usano i
+  colori riservati (verde, ambra, rosso) con il nome sempre accanto.
+- Grafici disegnati come SVG nel browser, senza librerie esterne:
+  l'applicazione deve funzionare anche senza accesso a internet.
+- 344 test, 17 nuovi.
+
 ## [0.21.2] - 2026-11-27
 
 ### Fixed

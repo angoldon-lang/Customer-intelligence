@@ -38,22 +38,24 @@
         <button class="btn btn-primary btn-sm" onclick="refreshHistory()">Aggiorna</button>
     </div>
 
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Data/Ora</th>
-                <th>Aziende</th>
-                <th>Notizie trovate</th>
-                <th>Notizie salvate</th>
-                <th>Stato</th>
-            </tr>
-        </thead>
-        <tbody id="history-table">
-            <tr>
-                <td colspan="5" style="text-align: center; color: #7f8c8d;">Caricamento...</td>
-            </tr>
-        </tbody>
-    </table>
+    <div class="table-scroll">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Data/Ora</th>
+                    <th>Aziende</th>
+                    <th>Notizie trovate</th>
+                    <th>Notizie salvate</th>
+                    <th>Stato</th>
+                </tr>
+            </thead>
+            <tbody id="history-table">
+                <tr>
+                    <td colspan="5" style="text-align: center; color: #7f8c8d;">Caricamento...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 
     <div id="empty-state" style="display: none; padding: 40px 20px; text-align: center; color: #7f8c8d;">
         <p>Nessun ciclo di monitoraggio ancora. Avvia il monitoraggio per iniziare!</p>

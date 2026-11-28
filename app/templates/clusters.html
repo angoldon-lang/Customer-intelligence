@@ -65,23 +65,25 @@
 
 <div class="card">
     <h3>Cluster configurati</h3>
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Nome</th>
-                <th>Tipo</th>
-                <th>Frequenza</th>
-                <th>Aziende</th>
-                <th>Destinatari</th>
-                <th>Azioni</th>
-            </tr>
-        </thead>
-        <tbody id="clusters-table">
-            <tr>
-                <td colspan="6" style="text-align: center; color: #7f8c8d;">Caricamento...</td>
-            </tr>
-        </tbody>
-    </table>
+    <div class="table-scroll">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Nome</th>
+                    <th>Tipo</th>
+                    <th>Frequenza</th>
+                    <th>Aziende</th>
+                    <th>Destinatari</th>
+                    <th>Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="clusters-table">
+                <tr>
+                    <td colspan="6" style="text-align: center; color: #7f8c8d;">Caricamento...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 
     <div id="empty-clusters" style="display: none; padding: 40px 20px; text-align: center; color: #7f8c8d;">
         <p>Nessun cluster ancora. Crea il primo!</p>
@@ -106,20 +108,22 @@
         </div>
 
         <div class="modal-scroll" style="margin-bottom: 20px;">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>Azienda</th>
-                    <th>Tipo</th>
-                    <th>Azioni</th>
-                </tr>
-            </thead>
-            <tbody id="cluster-companies-table">
-                <tr>
-                    <td colspan="3" style="text-align: center; color: #7f8c8d;">Nessuna azienda</td>
-                </tr>
-            </tbody>
-        </table>
+        <div class="table-scroll">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Azienda</th>
+                        <th>Tipo</th>
+                        <th>Azioni</th>
+                    </tr>
+                </thead>
+                <tbody id="cluster-companies-table">
+                    <tr>
+                        <td colspan="3" style="text-align: center; color: #7f8c8d;">Nessuna azienda</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
         </div>
 
         <div style="margin-bottom: 20px;">
@@ -134,20 +138,22 @@
         </div>
 
         <div class="modal-scroll" style="margin-bottom: 20px;">
-        <table class="table">
-            <thead>
-                <tr>
-                    <th>Email</th>
-                    <th>Nome</th>
-                    <th>Azioni</th>
-                </tr>
-            </thead>
-            <tbody id="recipients-table">
-                <tr>
-                    <td colspan="3" style="text-align: center; color: #7f8c8d;">Nessun destinatario</td>
-                </tr>
-            </tbody>
-        </table>
+        <div class="table-scroll">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>Email</th>
+                        <th>Nome</th>
+                        <th>Azioni</th>
+                    </tr>
+                </thead>
+                <tbody id="recipients-table">
+                    <tr>
+                        <td colspan="3" style="text-align: center; color: #7f8c8d;">Nessun destinatario</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
         </div>
 
         <div class="modal-actions">

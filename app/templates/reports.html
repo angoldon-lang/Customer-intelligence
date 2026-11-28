@@ -51,21 +51,23 @@
         Caricamento stato scheduler...
     </div>
 
-    <table class="table" style="margin: 0;">
-        <thead>
-            <tr>
-                <th>Cluster</th>
-                <th>Frequenza</th>
-                <th>Destinatari</th>
-                <th>Ultimo invio</th>
-                <th>Prossimo invio</th>
-                <th>Azioni</th>
-            </tr>
-        </thead>
-        <tbody id="schedule-table">
-            <tr><td colspan="6" style="text-align: center; color: #7f8c8d;">Caricamento...</td></tr>
-        </tbody>
-    </table>
+    <div class="table-scroll">
+        <table class="table" style="margin: 0;">
+            <thead>
+                <tr>
+                    <th>Cluster</th>
+                    <th>Frequenza</th>
+                    <th>Destinatari</th>
+                    <th>Ultimo invio</th>
+                    <th>Prossimo invio</th>
+                    <th>Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="schedule-table">
+                <tr><td colspan="6" style="text-align: center; color: #7f8c8d;">Caricamento...</td></tr>
+            </tbody>
+        </table>
+    </div>
 
     <small style="color: #7f8c8d; display: block; margin-top: 12px;">
         Frequenza e destinatari si impostano nella pagina <a href="/clusters">Cluster</a>.
@@ -86,22 +88,24 @@
         </div>
     </div>
 
-    <table class="table">
-        <thead>
-            <tr>
-                <th>Cluster</th>
-                <th>Periodo</th>
-                <th>Stato</th>
-                <th>Data creazione</th>
-                <th>Azioni</th>
-            </tr>
-        </thead>
-        <tbody id="reports-table">
-            <tr>
-                <td colspan="5" style="text-align: center; color: #7f8c8d;">Caricamento...</td>
-            </tr>
-        </tbody>
-    </table>
+    <div class="table-scroll">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Cluster</th>
+                    <th>Periodo</th>
+                    <th>Stato</th>
+                    <th>Data creazione</th>
+                    <th>Azioni</th>
+                </tr>
+            </thead>
+            <tbody id="reports-table">
+                <tr>
+                    <td colspan="5" style="text-align: center; color: #7f8c8d;">Caricamento...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 
     <div id="empty-state" style="display: none; padding: 40px 20px; text-align: center; color: #7f8c8d;">
         <p>Nessun report ancora. <button class="btn btn-primary btn-sm" onclick="document.getElementById('generate-report-form').scrollIntoView()">Genera il primo!</button></p>
