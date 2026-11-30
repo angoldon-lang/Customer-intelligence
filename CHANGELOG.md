@@ -4,6 +4,62 @@ Tutte le modifiche rilevanti a questo progetto sono documentate in questo file.
 Il formato segue [Keep a Changelog](https://keepachangelog.com/) e il progetto
 usa [Semantic Versioning](https://semver.org/lang/it/).
 
+## [0.24.0] - 2026-11-30
+
+### Added
+- **Schedulazione dei report per cluster**: oltre alla frequenza si puo'
+  scegliere il **giorno di invio** (settimanale "ogni lunedi'", oppure
+  giornaliero). Prima "settimanale" voleva dire sette giorni dall'ultimo
+  invio: se il primo report partiva un giovedi' sera, tutti i successivi
+  arrivavano di giovedi' sera. Si imposta direttamente nella tabella
+  della pagina Report. I cluster gia' esistenti non cambiano ritmo:
+  senza un giorno scelto vale il comportamento di prima.
+- **Report piu' ricco**: in testa all'email quattro numeri del periodo
+  (notizie, aziende, alta rilevanza, rilevanza media), la ripartizione
+  per categoria con le barre, e le aziende piu' citate. Tutto calcolato
+  dalle notizie che il report porta, senza query in piu': i numeri in
+  alto non possono raccontare un periodo diverso dall'elenco sotto.
+  Ogni notizia ha ora una scheda con azienda, punteggio, fonte, data,
+  sintesi, "perche' conta" e il pulsante per leggere l'articolo.
+- **Email di riepilogo all'amministratore**: quando una ricerca trova
+  notizie nuove arriva un messaggio con *cosa c'e' da fare* - quante
+  aspettano una scelta, quali fonti hanno smesso di rispondere, quali
+  cluster attivi non hanno destinatari, quali aziende non sono cercabili
+  - e ogni voce porta alla pagina dove si agisce. Non parte se non e'
+  successo niente: un riepilogo che arriva sempre smette di essere letto.
+  Serve `BASE_URL` nel file `.env` perche' i pulsanti abbiano un
+  indirizzo; senza, il messaggio arriva lo stesso ma senza link.
+- **Pagina Debug e log** (`/debug`): log delle ricerche, storico dei
+  monitoraggi, manutenzione del database e info di sistema, spostati
+  fuori da Impostazioni.
+- **Icona dell'applicazione**: `favicon.svg`, visibile nella scheda del
+  browser e fra i preferiti.
+
+### Changed
+- **Impostazioni riorganizzata in quattro gruppi** con un indice in cima:
+  Collegamenti, Come cerca le notizie, Come escono i report, Accesso e
+  sicurezza. Era un elenco piatto di tredici riquadri in cui
+  configurazione e diagnostica stavano mescolate.
+- Nascondere i punteggi nel report ora li toglie davvero da tutto: al
+  posto dei riquadri "alta rilevanza" e "rilevanza media" compaiono
+  "temi" e "fonti".
+- L'etichetta del punteggio nel report dice "Rilevanza 8/10": un "8/10"
+  da solo, accanto al nome dell'azienda, non diceva di cosa fosse la
+  misura.
+
+### Fixed
+- **Il controllo di salute di Docker falliva sulle installazioni nuove.**
+  Finche' nessuno aveva creato l'amministratore, `/healthz` rimandava a
+  `/setup` e rispondeva 303: il container restava `unhealthy` per
+  sempre, proprio sull'installazione appena fatta. Ora risponde da
+  subito, come previsto.
+- **Nel report la stessa frase poteva comparire due volte di fila**: il
+  corpo della notizia univa sintesi e "perche' conta", e subito sotto il
+  riquadro "Perche' conta" la ripeteva. Ora il riquadro compare solo
+  quando aggiunge qualcosa, anche se il classificatore ha ricopiato la
+  sintesi.
+- "1 destinatari" nella tabella degli invii automatici.
+
 ## [0.23.1] - 2026-11-28
 
 ### Added

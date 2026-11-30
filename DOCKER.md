@@ -117,7 +117,12 @@ Il minimo indispensabile:
 ```ini
 CLAUDE_API_KEY=sk-ant-...
 TZ=Europe/Rome
+BASE_URL=https://10.254.254.90:8001
 ```
+
+`BASE_URL` è l'indirizzo con cui **tu** raggiungi la dashboard: serve ai
+pulsanti dentro le email di riepilogo all'amministratore. Senza, il
+messaggio arriva lo stesso ma dice cosa fare senza portarti lì.
 
 Più le righe della variante scelta, qui sotto.
 

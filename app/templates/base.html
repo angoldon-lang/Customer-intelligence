@@ -4,6 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}Customer Intelligence Monitor{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+    <link rel="mask-icon" href="/static/favicon.svg" color="#4f46e5">
+    <meta name="theme-color" content="#4f46e5">
     <style>
         /* ---- Design tokens -------------------------------------------
            One place for colour, spacing and elevation so every page stays
@@ -774,6 +777,61 @@
             font-size: 13px;
         }
 
+        /* Impostazioni: una colonna sola, divisa in gruppi, con un indice
+           in cima. Le voci sono tante e senza gruppi la pagina si legge
+           come un elenco piatto in cui non si trova niente. */
+        .settings-page {
+            max-width: 880px;
+        }
+
+        .settings-index {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 26px;
+        }
+
+        .settings-index a {
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--ink-soft);
+            text-decoration: none;
+            background: var(--surface);
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            padding: 7px 14px;
+            transition: border-color .15s, color .15s;
+        }
+
+        .settings-index a:hover {
+            color: var(--brand);
+            border-color: var(--brand);
+        }
+
+        .settings-group {
+            margin: 36px 0 2px;
+            font-size: 17px;
+            color: var(--ink);
+            padding-bottom: 9px;
+            border-bottom: 2px solid var(--line);
+        }
+
+        .settings-index + .settings-group {
+            margin-top: 0;
+        }
+
+        .settings-group-note {
+            margin: 0 0 16px;
+            font-size: 13.5px;
+            color: var(--ink-faint);
+        }
+
+        /* Lo stacco fra i gruppi fa già da separatore: dentro un gruppo i
+           riquadri stanno vicini. */
+        .settings-page .card {
+            margin-bottom: 16px;
+        }
+
         /* A caveat attached to the control above it: readable, but clearly
            secondary to the instruction itself. */
         .hint {
@@ -1092,6 +1150,8 @@
         <div class="sidebar-menu">
             <a href="/settings" {% if request.path == '/settings' %}class="active"{% endif %}>
                 <svg class="icon"><use href="#i-sliders"/></svg> Impostazioni</a>
+            <a href="/debug" {% if request.path == '/debug' %}class="active"{% endif %}>
+                <svg class="icon"><use href="#i-tools"/></svg> Debug e log</a>
         </div>
 
         <div class="sidebar-foot">v<span id="sidebar-version">—</span></div>

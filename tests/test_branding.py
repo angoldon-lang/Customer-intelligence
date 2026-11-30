@@ -1,6 +1,7 @@
 """Tests for report branding and the configurable search window."""
 
 import os
+import re
 from datetime import datetime, timedelta
 
 import pytest
@@ -91,8 +92,11 @@ def test_the_opening_text_is_customisable(db, cluster):
 
     html = build(db, cluster).body_html
 
-    assert "<p>Ciao team,</p>" in html
-    assert "<p>ecco la rassegna.</p>" in html
+    # Una riga per paragrafo: il testo arriva impaginato come e' stato
+    # scritto. L'asserzione guarda il testo, non gli stili in linea che
+    # i client di posta impongono.
+    assert re.search(r"<p[^>]*>Ciao team,</p>", html)
+    assert re.search(r"<p[^>]*>ecco la rassegna\.</p>", html)
 
 
 def test_the_footer_is_customisable(db, cluster):
@@ -105,10 +109,10 @@ def test_the_footer_is_customisable(db, cluster):
 def test_scores_can_be_hidden(db, cluster):
     from app.services import settings_store
 
-    assert "Rilevanza:" in build(db, cluster).body_html
+    assert "Rilevanza" in build(db, cluster).body_html
 
     settings_store.save_settings(db, {"REPORT_SHOW_SCORES": "false"})
-    assert "Rilevanza:" not in build(db, cluster).body_html
+    assert "Rilevanza" not in build(db, cluster).body_html
 
 
 # --- logo -------------------------------------------------------------

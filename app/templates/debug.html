@@ -1,0 +1,351 @@
+{% extends "base.html" %}
+
+{% block page_title %}Debug{% endblock %}
+
+{% block content %}
+<div class="page-title">
+    <h2><svg class="icon icon-lg"><use href="#i-tools"/></svg> Debug e diagnostica</h2>
+    <p>Log delle ricerche, storico dei monitoraggi, manutenzione del database e informazioni sul sistema</p>
+</div>
+
+<div style="display: grid; grid-template-columns: 1fr; gap: 20px; max-width: 980px;">
+
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <h3 style="margin: 0;"><svg class="icon"><use href="#i-list"/></svg> Log delle ricerche</h3>
+            <div style="display: flex; gap: 8px;">
+                <button type="button" class="btn btn-sm btn-ghost" onclick="loadLogs()">
+                    <svg class="icon"><use href="#i-refresh"/></svg> Aggiorna
+                </button>
+                <a class="btn btn-sm btn-primary" href="/api/logs/export?kind=search" download>
+                    <svg class="icon"><use href="#i-download"/></svg> Scarica CSV
+                </a>
+            </div>
+        </div>
+        <small style="color: var(--ink-faint); display: block; margin: 4px 0 14px;">
+            Esito di ogni azienda a ogni ricerca: cosa è stato trovato, con quali fonti, e l'errore quando qualcosa non ha funzionato.
+        </small>
+
+        <div id="log-summary" style="display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 14px;"></div>
+
+        <div class="search-box" style="margin-bottom: 12px;">
+            <input type="text" id="log-search" placeholder="Filtra per azienda...">
+            <select id="log-status">
+                <option value="">Tutti gli esiti</option>
+                <option value="found">Notizie trovate</option>
+                <option value="no_results">Nessun risultato</option>
+                <option value="blocked">Fonte bloccata</option>
+                <option value="error">Errore</option>
+                <option value="skipped_ambiguous">Saltata (manca P.IVA/sito)</option>
+            </select>
+        </div>
+
+        <div class="log-view" id="log-view">Caricamento...</div>
+    </div>
+
+    <div class="card">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <h3 style="margin: 0;"><svg class="icon"><use href="#i-clock"/></svg> Storico monitoraggi</h3>
+            <a class="btn btn-sm btn-ghost" href="/api/logs/export?kind=runs" download>
+                <svg class="icon"><use href="#i-download"/></svg> Scarica CSV
+            </a>
+        </div>
+        <small style="color: var(--ink-faint); display: block; margin: 4px 0 14px;">
+            Ogni giro di ricerca automatica o manuale: quanto è durato, quante aziende ha controllato e quanti errori ha incontrato.
+        </small>
+        <div class="table-scroll">
+            <table class="table" style="margin: 0;">
+                <thead>
+                    <tr>
+                        <th>Avvio</th><th>Durata</th><th>Aziende</th><th>Notizie</th><th>Errori</th><th>Stato</th>
+                    </tr>
+                </thead>
+                <tbody id="runs-table">
+                    <tr><td colspan="6" style="text-align:center; color: var(--ink-faint);">Caricamento...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3><svg class="icon"><use href="#i-tools"/></svg> Manutenzione</h3>
+        <small style="color: var(--ink-faint); display: block; margin: 4px 0 14px;">
+            Operazioni che modificano i dati. Le ultime due sono irreversibili: chiedono conferma.
+        </small>
+        <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="fixNewsUrls()"><svg class="icon"><use href="#i-link"/></svg> Correggi link notizie</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="reviewOffTopic()"><svg class="icon"><use href="#i-target"/></svg> Rivedi notizie non pertinenti</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="forgetSeen()"><svg class="icon"><use href="#i-undo"/></svg> Dimentica notizie cancellate</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="cleanupDatabase()"><svg class="icon"><use href="#i-trash"/></svg> Pulisci database</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="resetSystem()"><svg class="icon"><use href="#i-refresh"/></svg> Reset sistema</button>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3><svg class="icon"><use href="#i-info"/></svg> Info sistema</h3>
+        <div class="table-scroll">
+            <table class="table" style="margin: 0;">
+                <tr>
+                    <td><strong>Versione app:</strong></td>
+                    <td id="app-version">-</td>
+                </tr>
+                <tr>
+                    <td><strong>Database:</strong></td>
+                    <td id="db-status">SQLite</td>
+                </tr>
+                <tr>
+                    <td><strong>Backend:</strong></td>
+                    <td>FastAPI</td>
+                </tr>
+                <tr>
+                    <td><strong>AI Model:</strong></td>
+                    <td id="ai-model">Claude (Anthropic)</td>
+                </tr>
+                <tr>
+                    <td><strong>SDK anthropic:</strong></td>
+                    <td id="anthropic-sdk">-</td>
+                </tr>
+                <tr>
+                    <td><strong>API Claude:</strong></td>
+                    <td id="api-state">-</td>
+                </tr>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function value(id) {
+        const el = document.getElementById(id);
+        return el ? el.value.trim() : '';
+    }
+
+    function escapeHtml(value) {
+        const div = document.createElement('div');
+        div.textContent = value == null ? '' : String(value);
+        return div.innerHTML;
+    }
+
+    // --- log delle ricerche ------------------------------------------
+
+    const LOG_TONE = {
+        found: 'line-ok', no_results: '', blocked: 'line-warn',
+        error: 'line-err', skipped_ambiguous: 'line-warn',
+    };
+
+    async function loadLogs() {
+        const view = document.getElementById('log-view');
+        const status = value('log-status');
+        const search = value('log-search');
+
+        try {
+            const params = new URLSearchParams({ limit: 300 });
+            if (status) params.set('status', status);
+            if (search) params.set('search', search);
+
+            const data = await (await fetch('/api/logs?' + params)).json();
+
+            document.getElementById('log-summary').innerHTML = (data.by_status || [])
+                .map(s => {
+                    const cls = s.status === 'found' ? 'badge-success'
+                              : s.status === 'error' ? 'badge-danger'
+                              : s.status === 'no_results' ? 'badge-neutral' : 'badge-warning';
+                    return `<span class="badge ${cls}">${escapeHtml(s.label)}: ${s.count}</span>`;
+                }).join('');
+
+            if (!data.entries.length) {
+                view.textContent = 'Nessuna riga di log. Esegui un monitoraggio per popolarlo.';
+                return;
+            }
+
+            view.innerHTML = data.entries.map(e => {
+                const when = e.searched_at
+                    ? new Date(e.searched_at).toLocaleString('it-IT', {
+                        day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+                    : '';
+                const detail = e.error_message || e.providers_detail || '';
+                const found = e.articles_found ? ` (${e.articles_found})` : '';
+                return `<div class="${LOG_TONE[e.status] || ''}">`
+                     + `<span class="line-time">${when}</span> `
+                     + `${escapeHtml(e.company_name)} — ${escapeHtml(e.label)}${found}`
+                     + (detail ? ` · ${escapeHtml(detail)}` : '')
+                     + `</div>`;
+            }).join('');
+        } catch (error) {
+            view.textContent = 'Errore nel caricamento del log: ' + error.message;
+        }
+    }
+
+    async function loadRuns() {
+        const tbody = document.getElementById('runs-table');
+        try {
+            const data = await (await fetch('/api/logs/runs?limit=20')).json();
+
+            if (!data.runs.length) {
+                tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color: var(--ink-faint);">Nessun monitoraggio eseguito.</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = data.runs.map(r => {
+                const started = r.started_at ? new Date(r.started_at).toLocaleString('it-IT') : '-';
+                const duration = r.duration_seconds != null
+                    ? (r.duration_seconds >= 60
+                        ? `${Math.round(r.duration_seconds / 60)} min`
+                        : `${r.duration_seconds}s`)
+                    : '-';
+                const errors = r.errors_count
+                    ? `<span class="badge badge-danger">${r.errors_count}</span>`
+                    : '0';
+                return `<tr>
+                    <td>${started}</td><td>${duration}</td>
+                    <td>${r.companies_processed}</td><td><strong>${r.news_found}</strong></td>
+                    <td>${errors}</td>
+                    <td><span class="badge badge-neutral">${escapeHtml(r.status || '-')}</span></td>
+                </tr>`;
+            }).join('');
+        } catch (error) {
+            console.error('Error loading runs:', error);
+        }
+    }
+
+    document.getElementById('log-status').addEventListener('change', loadLogs);
+    document.getElementById('log-search').addEventListener('input', (() => {
+        let timer;
+        return () => { clearTimeout(timer); timer = setTimeout(loadLogs, 350); };
+    })());
+
+    // --- manutenzione -------------------------------------------------
+
+    async function fixNewsUrls() {
+        try {
+            const response = await fetch('/api/admin/fix-news-urls', { method: 'POST' });
+            const data = await response.json();
+            if (response.ok) {
+                alert(data.message + '\n\nI link Google News ora aprono l\'articolo invece del feed XML.');
+            } else {
+                alert('Errore: ' + (data.detail || 'correzione fallita'));
+            }
+        } catch (error) {
+            alert('Errore: ' + error.message);
+        }
+    }
+
+    async function reviewOffTopic() {
+        try {
+            // Report first, apply only after the user has seen examples:
+            // this moves news, so it shouldn't happen sight unseen.
+            const preview = await (await fetch('/api/admin/review-off-topic', { method: 'POST' })).json();
+
+            if (!preview.off_topic) {
+                alert('✓ Nessuna notizia da rivedere: in tutte quelle in attesa l\'azienda è nominata.');
+                return;
+            }
+
+            const examples = preview.examples
+                .map(e => `• [${e.company}] ${e.title}`)
+                .join('\n');
+
+            const confirmed = confirm(
+                `${preview.off_topic} notizie su ${preview.checked} non nominano mai l'azienda `
+                + `a cui sono associate.\n\nEsempi:\n${examples}\n\n`
+                + 'Spostarle in "Rifiutate"? Restano visibili con il filtro Rifiutate e '
+                + 'puoi sempre riapprovarle.'
+            );
+            if (!confirmed) return;
+
+            const response = await fetch('/api/admin/review-off-topic?apply=true', { method: 'POST' });
+            const data = await response.json();
+            alert(response.ok ? '✓ ' + data.message : 'Errore: ' + (data.detail || 'operazione fallita'));
+        } catch (error) {
+            alert('Errore: ' + error.message);
+        }
+    }
+
+    async function forgetSeen() {
+        if (!confirm('Svuotare la memoria delle notizie già viste?\n\n'
+                   + 'Le notizie cancellate in passato potranno essere ritrovate e '
+                   + 'riproposte alla prossima ricerca. Serve solo se hai cancellato '
+                   + 'qualcosa per sbaglio.')) return;
+        try {
+            const response = await fetch('/api/admin/forget-seen-news', { method: 'POST' });
+            const data = await response.json();
+            alert(response.ok ? '✓ ' + data.message : 'Errore: ' + (data.detail || 'operazione fallita'));
+        } catch (error) {
+            alert('Errore: ' + error.message);
+        }
+    }
+
+    async function cleanupDatabase() {
+        if (!confirm('Rimuovere le notizie non approvate/inviate più vecchie di 180 giorni e lo storico monitoraggi oltre 180 giorni?')) return;
+
+        try {
+            const response = await fetch('/api/admin/cleanup?days=180', { method: 'POST' });
+            const data = await response.json();
+            if (response.ok) {
+                alert(`Pulizia completata:\n- Notizie rimosse: ${data.deleted_news_items}\n- Run di monitoraggio rimossi: ${data.deleted_monitoring_runs}`);
+                loadRuns();
+            } else {
+                alert('Errore: ' + (data.detail || 'pulizia fallita'));
+            }
+        } catch (error) {
+            alert('Errore: ' + error.message);
+        }
+    }
+
+    async function resetSystem() {
+        if (!confirm('ATTENZIONE: Reset del sistema cancellerà TUTTI i dati (aziende, cluster, notizie, report, fonti). Sei sicuro?')) return;
+        if (!confirm('Sei DAVVERO sicuro? Questa azione è irreversibile.')) return;
+
+        try {
+            const response = await fetch('/api/admin/reset?confirm=RESET', { method: 'POST' });
+            const data = await response.json();
+            if (response.ok) {
+                alert('Reset completato: tutti i dati sono stati cancellati.');
+                window.location.href = '/';
+            } else {
+                alert('Errore: ' + (data.detail || 'reset fallito'));
+            }
+        } catch (error) {
+            alert('Errore: ' + error.message);
+        }
+    }
+
+    // --- info sistema -------------------------------------------------
+
+    async function loadInfo() {
+        try {
+            const d = await (await fetch('/api/health')).json();
+
+            document.getElementById('app-version').textContent = d.version || '-';
+            document.getElementById('db-status').textContent =
+                d.database ? 'SQLite — raggiungibile' : 'SQLite — non raggiungibile';
+            if (d.claude_model) {
+                document.getElementById('ai-model').textContent = d.claude_model;
+            }
+
+            const sdk = document.getElementById('anthropic-sdk');
+            sdk.textContent = d.anthropic_sdk || '-';
+            sdk.style.color = d.anthropic_sdk_ok === false ? 'var(--danger)' : '';
+
+            const api = document.getElementById('api-state');
+            if (d.anthropic_sdk_ok === false) {
+                api.innerHTML = 'SDK troppo vecchia: esegui <code>pip install -r requirements.txt</code> e riavvia';
+                api.style.color = 'var(--danger)';
+            } else if (d.api) {
+                api.textContent = 'configurata e funzionante';
+            } else {
+                api.innerHTML = 'non configurata — <a href="/settings">aggiungi la chiave</a>';
+            }
+        } catch (error) {
+            console.error('Error loading system info:', error);
+        }
+    }
+
+    loadLogs();
+    loadRuns();
+    loadInfo();
+</script>
+{% endblock %}

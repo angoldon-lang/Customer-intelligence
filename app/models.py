@@ -50,6 +50,11 @@ class Cluster(Base):
     cluster_type = Column(String(50))  # by_account_owner, by_sector, manual, etc.
     description = Column(Text)
     frequency = Column(String(50), default="weekly")  # daily, weekly, monthly, etc.
+    # Con frequency="weekly": in quale giorno inviare (0 = lunedi', 6 =
+    # domenica). Vuoto significa "una volta a settimana, sette giorni dopo
+    # l'ultimo invio", che e' il comportamento storico: cosi' i cluster
+    # gia' configurati non cambiano comportamento da soli.
+    send_day = Column(Integer)
     min_relevance_score = Column(Integer, default=5)
     report_type = Column(String(50), default="summary")  # summary, full, alert, direction, account_owner
     active = Column(Boolean, default=True)

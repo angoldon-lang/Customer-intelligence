@@ -70,8 +70,9 @@
     </div>
 
     <small style="color: #7f8c8d; display: block; margin-top: 12px;">
-        Frequenza e destinatari si impostano nella pagina <a href="/clusters">Cluster</a>.
-        Con lo scheduler attivo il sistema controlla una volta al giorno quali cluster sono in scadenza e invia il report automaticamente.
+        La frequenza e il giorno si cambiano qui sopra; i destinatari nella pagina
+        <a href="/clusters">Cluster</a>. Con lo scheduler attivo il sistema controlla
+        una volta al giorno quali cluster sono in scadenza e invia il report automaticamente.
     </small>
 </div>
 
@@ -322,6 +323,23 @@
         }
     }
 
+
+    // Salva la schedulazione del cluster e ridisegna, cosi' "prossimo
+    // invio" si aggiorna subito e si vede l'effetto della scelta.
+    async function salvaSchedulazione(clusterId, campi) {
+        const q = new URLSearchParams(campi);
+        try {
+            const r = await fetch(`/api/clusters/${clusterId}?${q}`, { method: 'PUT' });
+            if (!r.ok) {
+                const d = await r.json().catch(() => ({}));
+                alert('Non sono riuscito a salvare: ' + (d.detail || r.status));
+            }
+        } catch (e) {
+            alert('Non sono riuscito a salvare: ' + e.message);
+        }
+        loadSchedule();
+    }
+
     async function loadSchedule() {
         try {
             const response = await fetch('/api/reports/schedule');
@@ -338,6 +356,7 @@
                 statusDiv.style.color = '#856404';
             }
 
+            const GIORNI = ['lunedì','martedì','mercoledì','giovedì','venerdì','sabato','domenica'];
             const tbody = document.getElementById('schedule-table');
             const clusters = data.clusters || [];
 
@@ -353,7 +372,8 @@
                 if (c.recipients_count === 0) {
                     recipients = '<span class="badge badge-danger">nessuno</span>';
                 } else {
-                    recipients = `<span title="${c.recipients.join(', ')}">${c.recipients_count} destinatari</span>`;
+                    const parola = c.recipients_count === 1 ? 'destinatario' : 'destinatari';
+                    recipients = `<span title="${c.recipients.join(', ')}">${c.recipients_count} ${parola}</span>`;
                 }
 
                 let next;
@@ -370,7 +390,20 @@
                 return `
                     <tr>
                         <td><strong>${c.cluster_name}</strong></td>
-                        <td>${c.frequency_label}<br><small style="color:#7f8c8d;">ultimi ${c.period_days} giorni</small></td>
+                        <td>
+                            <select class="freq-pick" data-cluster="${c.cluster_id}" style="min-width: 140px;">
+                                <option value="daily" ${c.frequency === 'daily' ? 'selected' : ''}>Giornaliera</option>
+                                <option value="weekly" ${c.frequency === 'weekly' ? 'selected' : ''}>Settimanale</option>
+                                <option value="2-3x_week" ${c.frequency === '2-3x_week' ? 'selected' : ''}>2-3 volte a settimana</option>
+                                <option value="monthly" ${c.frequency === 'monthly' ? 'selected' : ''}>Mensile</option>
+                            </select>
+                            <select class="day-pick" data-cluster="${c.cluster_id}" style="min-width: 140px; margin-top: 6px;
+                                    ${c.frequency === 'weekly' ? '' : 'display: none;'}">
+                                <option value="-1" ${c.send_day === null ? 'selected' : ''}>7 giorni dopo l'ultimo</option>
+                                ${GIORNI.map((g, i) => `<option value="${i}" ${c.send_day === i ? 'selected' : ''}>Ogni ${g}</option>`).join('')}
+                            </select>
+                            <small style="color: var(--ink-faint); display: block; margin-top: 4px;">ultimi ${c.period_days} giorni</small>
+                        </td>
                         <td>${recipients}</td>
                         <td>${fmt(c.last_sent_at)}</td>
                         <td>${next}</td>
@@ -383,6 +416,20 @@
                     </tr>
                 `;
             }).join('');
+
+            // Il giorno si sceglie solo per la frequenza settimanale: per
+            // le altre non vuol dire niente e resta nascosto.
+            tbody.querySelectorAll('.freq-pick').forEach(sel => {
+                sel.addEventListener('change', async () => {
+                    const giorno = tbody.querySelector(`.day-pick[data-cluster="${sel.dataset.cluster}"]`);
+                    if (giorno) giorno.style.display = sel.value === 'weekly' ? '' : 'none';
+                    await salvaSchedulazione(sel.dataset.cluster, { frequency: sel.value });
+                });
+            });
+            tbody.querySelectorAll('.day-pick').forEach(sel => {
+                sel.addEventListener('change', () =>
+                    salvaSchedulazione(sel.dataset.cluster, { send_day: sel.value }));
+            });
         } catch (error) {
             console.error('Error loading schedule:', error);
         }

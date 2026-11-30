@@ -111,3 +111,95 @@ def test_every_monitoring_tier_has_a_report_interval(db):
     from app.services.scheduler import FREQUENCY_HOURS
 
     assert set(FREQUENCY_DAYS) == set(FREQUENCY_HOURS)
+
+
+# --- giorno di invio scelto -------------------------------------------
+#
+# "Settimanale" da solo vuol dire "sette giorni dall'ultimo invio": se il
+# primo report parte un giovedi' sera, tutti i successivi arrivano di
+# giovedi' sera. Con send_day il cluster parte nel giorno scelto, e una
+# volta sola anche se lo scheduler gira piu' volte in quel giorno.
+
+
+def lunedi(ora=9):
+    """Un lunedi' certo (2026-01-05), all'ora data."""
+    return datetime(2026, 1, 5, ora, 0)
+
+
+def test_weekly_on_monday_is_due_on_monday(db):
+    cluster = make_cluster(db, frequency="weekly")
+    cluster.send_day = 0
+    db.commit()
+
+    assert cluster_is_due(db, cluster, lunedi()) is True
+
+
+def test_weekly_on_monday_is_not_due_on_tuesday(db):
+    cluster = make_cluster(db, frequency="weekly")
+    cluster.send_day = 0
+    db.commit()
+
+    martedi = lunedi() + timedelta(days=1)
+    assert cluster_is_due(db, cluster, martedi) is False
+
+
+def test_weekly_on_monday_goes_out_once_that_day(db):
+    """Lo scheduler gira ogni giorno, ma anche piu' volte dopo un riavvio."""
+    cluster = make_cluster(db, frequency="weekly")
+    cluster.send_day = 0
+    db.commit()
+    add_sent_report(db, cluster, lunedi(7))
+
+    assert cluster_is_due(db, cluster, lunedi(18)) is False
+
+
+def test_weekly_on_monday_is_due_again_the_next_monday(db):
+    cluster = make_cluster(db, frequency="weekly")
+    cluster.send_day = 0
+    db.commit()
+    add_sent_report(db, cluster, lunedi())
+
+    assert cluster_is_due(db, cluster, lunedi() + timedelta(days=7)) is True
+
+
+def test_weekly_without_a_day_keeps_the_interval_behaviour(db):
+    """I cluster creati prima di send_day non devono cambiare ritmo."""
+    cluster = make_cluster(db, frequency="weekly")
+    assert cluster.send_day is None
+
+    now = datetime(2026, 1, 8, 20, 0)  # un giovedi'
+    add_sent_report(db, cluster, now - timedelta(days=7))
+
+    assert cluster_is_due(db, cluster, now) is True
+
+
+def test_a_daily_cluster_goes_out_once_per_day(db):
+    cluster = make_cluster(db, frequency="daily")
+    add_sent_report(db, cluster, lunedi(7))
+
+    assert cluster_is_due(db, cluster, lunedi(19)) is False
+    assert cluster_is_due(db, cluster, lunedi() + timedelta(days=1)) is True
+
+
+def test_the_send_day_is_ignored_on_a_daily_cluster(db):
+    """Un giorno fisso con frequenza giornaliera non ha senso: vince
+    "ogni giorno", invece di bloccare l'invio sei giorni su sette."""
+    cluster = make_cluster(db, frequency="daily")
+    cluster.send_day = 0
+    db.commit()
+
+    martedi = lunedi() + timedelta(days=1)
+    assert cluster_is_due(db, cluster, martedi) is True
+
+
+def test_next_due_at_points_at_the_chosen_day(db):
+    from app.services.report_scheduler import next_due_at
+
+    cluster = make_cluster(db, frequency="weekly")
+    cluster.send_day = 2  # mercoledi'
+    db.commit()
+
+    prossimo = next_due_at(cluster, lunedi(), now=lunedi())
+
+    assert prossimo.weekday() == 2
+    assert prossimo > lunedi()

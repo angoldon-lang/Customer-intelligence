@@ -18,20 +18,71 @@ FREQUENCY_DAYS = {
 DEFAULT_FREQUENCY_DAYS = 7
 
 
-def cluster_is_due(db: Session, cluster: Cluster, now: datetime = None) -> bool:
-    """True if this cluster hasn't had a report sent within its interval."""
-    now = now or datetime.utcnow()
-    interval = timedelta(days=FREQUENCY_DAYS.get(cluster.frequency, DEFAULT_FREQUENCY_DAYS))
+GIORNI = ["lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato", "domenica"]
 
-    last_sent = (
+
+def last_sent_at(db: Session, cluster: Cluster):
+    """Quando e' partito l'ultimo report di questo cluster."""
+    ultimo = (
         db.query(Report)
         .filter(Report.cluster_id == cluster.id, Report.status == "Sent")
         .order_by(Report.sent_at.desc())
         .first()
     )
-    if not last_sent or not last_sent.sent_at:
+    return ultimo.sent_at if ultimo and ultimo.sent_at else None
+
+
+def cluster_is_due(db: Session, cluster: Cluster, now: datetime = None) -> bool:
+    """Se questo cluster deve ricevere un report adesso.
+
+    Due modi, a seconda di come e' configurato:
+
+    - **giorno fisso** (frequenza settimanale con `send_day`): parte quel
+      giorno della settimana, una volta sola. Serve per il report del
+      lunedi' mattina, che con il solo "ogni 7 giorni" scivolerebbe di un
+      giorno a ogni invio ritardato.
+    - **a intervallo**: come prima, N giorni dopo l'ultimo invio.
+    """
+    now = now or datetime.utcnow()
+    ultimo = last_sent_at(db, cluster)
+
+    if cluster.frequency == "weekly" and cluster.send_day is not None:
+        if now.weekday() != int(cluster.send_day):
+            return False
+        # Gia' inviato oggi: non si ripete a ogni giro dello scheduler.
+        return not (ultimo and ultimo.date() == now.date())
+
+    if cluster.frequency == "daily":
+        return not (ultimo and ultimo.date() == now.date())
+
+    if not ultimo:
         return True
-    return (now - last_sent.sent_at) >= interval
+
+    interval = timedelta(days=FREQUENCY_DAYS.get(cluster.frequency, DEFAULT_FREQUENCY_DAYS))
+    return (now - ultimo) >= interval
+
+
+def next_due_at(cluster: Cluster, ultimo: datetime, now: datetime = None) -> datetime:
+    """Quando partira' il prossimo report, per dirlo in pagina."""
+    now = now or datetime.utcnow()
+
+    if cluster.frequency == "weekly" and cluster.send_day is not None:
+        giorno = int(cluster.send_day)
+        mancano = (giorno - now.weekday()) % 7
+        if mancano == 0 and ultimo and ultimo.date() == now.date():
+            mancano = 7
+        return (now + timedelta(days=mancano)).replace(
+            hour=0, minute=0, second=0, microsecond=0
+        )
+
+    if cluster.frequency == "daily":
+        if ultimo and ultimo.date() == now.date():
+            return (now + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+        return now
+
+    if not ultimo:
+        return now
+    return ultimo + timedelta(days=FREQUENCY_DAYS.get(cluster.frequency, DEFAULT_FREQUENCY_DAYS))
 
 
 def send_due_reports(db: Session, force: bool = False) -> Dict[str, Any]:

@@ -166,6 +166,22 @@ class MonitoringScheduler:
                 f"({self.last_classification_issue}). Risolvi e usa Riclassifica dalla pagina Notizie."
             )
 
+        # Il riepilogo all'amministratore parte solo se la ricerca ha
+        # trovato qualcosa: un messaggio che arriva anche quando non e'
+        # successo niente smette di essere letto.
+        if result.get("news_saved"):
+            try:
+                from app.services import admin_digest
+
+                esito = admin_digest.invia_se_serve(db, base_url=settings.BASE_URL)
+                if esito["sent"]:
+                    print(f"  -> riepilogo inviato a {esito['to']}")
+                elif esito["reason"] != "nessuna notizia nuova":
+                    print(f"  -> riepilogo non inviato: {esito['reason']}")
+            except Exception as e:
+                # La posta non deve far fallire il giro di ricerca.
+                print(f"  -> riepilogo non inviato: {e}")
+
         return result
 
     def _monitoring_job(self, limit: int = None):

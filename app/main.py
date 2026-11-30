@@ -172,8 +172,13 @@ async def require_login(request: Request, call_next):
         db.close()
 
     # First run: nobody gets in until a password exists.
+    #
+    # is_public vale anche qui: /healthz deve rispondere da subito, o il
+    # controllo di salute di Docker fallisce fino a quando qualcuno non
+    # configura l'amministratore - e il container risulta "unhealthy"
+    # proprio sull'installazione appena fatta.
     if not configured:
-        if path in SETUP_PATHS or path.startswith(PUBLIC_PREFIXES):
+        if path in SETUP_PATHS or is_public:
             return await call_next(request)
         return RedirectResponse("/setup", status_code=303)
 
@@ -561,6 +566,7 @@ def health_check(db: Session = Depends(get_db)):
         "version": __version__,
         "anthropic_sdk": ANTHROPIC_SDK_VERSION,
         "anthropic_sdk_ok": NewsClassifier.sdk_supports_messages(),
+        "claude_model": settings.CLAUDE_MODEL,
     }
 
 
@@ -951,12 +957,29 @@ def update_cluster(
     frequency: str = None,
     min_relevance_score: int = None,
     active: bool = None,
+    send_day: int = None,
     db: Session = Depends(get_db)
 ):
-    """Edit an existing cluster's settings."""
+    """Edit an existing cluster's settings.
+
+    send_day: con frequenza settimanale, in che giorno inviare
+    (0 = lunedi', 6 = domenica). -1 lo toglie e torna al comportamento a
+    intervallo, sette giorni dopo l'ultimo invio.
+    """
     cluster = db.query(Cluster).filter_by(id=cluster_id).first()
     if not cluster:
         raise HTTPException(status_code=404, detail="Cluster not found")
+
+    if send_day is not None:
+        if send_day == -1:
+            cluster.send_day = None
+        elif 0 <= send_day <= 6:
+            cluster.send_day = send_day
+        else:
+            raise HTTPException(
+                status_code=400,
+                detail="Giorno non valido: 0 = lunedì … 6 = domenica, -1 per toglierlo",
+            )
 
     for field, value in [
         ("cluster_name", cluster_name),
@@ -1500,7 +1523,8 @@ def get_report_schedule(db: Session = Depends(get_db)):
     as a report id.
     """
     from app.services.report_scheduler import (
-        FREQUENCY_DAYS, DEFAULT_FREQUENCY_DAYS, cluster_is_due,
+        FREQUENCY_DAYS, DEFAULT_FREQUENCY_DAYS, GIORNI,
+        cluster_is_due, last_sent_at, next_due_at,
     )
 
     labels = {
@@ -1523,16 +1547,20 @@ def get_report_schedule(db: Session = Depends(get_db)):
             .first()
         )
         days = FREQUENCY_DAYS.get(c.frequency, DEFAULT_FREQUENCY_DAYS)
-        next_due = None
-        if last_sent and last_sent.sent_at:
-            next_due = (last_sent.sent_at + timedelta(days=days)).isoformat()
+        ultimo = last_sent.sent_at if last_sent and last_sent.sent_at else None
+        next_due = next_due_at(c, ultimo, now).isoformat()
 
         rows.append({
             "cluster_id": c.id,
             "cluster_name": c.cluster_name,
             "active": c.active,
             "frequency": c.frequency,
-            "frequency_label": labels.get(c.frequency, c.frequency or "-"),
+            "frequency_label": (
+                f"Ogni {GIORNI[int(c.send_day)]}"
+                if c.frequency == "weekly" and c.send_day is not None
+                else labels.get(c.frequency, c.frequency or "-")
+            ),
+            "send_day": c.send_day,
             "period_days": days,
             "recipients": recipients,
             "recipients_count": len(recipients),
@@ -2611,6 +2639,17 @@ def reports_page(request: Request):
 def settings_page(request: Request):
     """Settings page."""
     return render(request, "settings.html")
+
+
+@app.get("/debug", response_class=HTMLResponse)
+def debug_page(request: Request):
+    """Log, storico dei monitoraggi, manutenzione e info di sistema.
+
+    Tenuta fuori da Impostazioni di proposito: qui non si configura
+    niente, si guarda cosa e' successo. Mescolate, le due cose rendevano
+    la pagina di configurazione lunga e difficile da leggere.
+    """
+    return render(request, "debug.html")
 
 
 # /monitoring stays disabled: not a bug (the "unhashable dict" issue that

@@ -27,6 +27,11 @@ class Settings:
     # Database
     DATABASE_URL: str = os.getenv("DATABASE_URL", "sqlite:///./app.db")
 
+    # Indirizzo con cui si raggiunge la dashboard dall'esterno. Serve ai
+    # link dentro le email: senza, il riepilogo all'amministratore dice
+    # cosa fare ma non porta da nessuna parte.
+    BASE_URL: str = os.getenv("BASE_URL", "")
+
     # Email
     SMTP_HOST: str = os.getenv("SMTP_HOST", os.getenv("SMTP_SERVER", "smtp.gmail.com"))
     SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
